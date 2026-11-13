@@ -1,5 +1,5 @@
 import type { EstadoModelo } from '../canvas/applyOperation'
-import type { CommandType, RelationKind } from '../contracts/command'
+import { direccionDe, type CommandType, type RelationKind } from '../contracts/command'
 import type { SugerenciaAtributo } from '../panel/PanelPropiedades'
 
 // ============================================================================
@@ -26,11 +26,15 @@ export interface AtributoPropuesto {
   visibilidad?: string | null
   /** El valor inicial que traia el archivo, tal cual. */
   valorPorDefecto?: string | null
+  /** Identidad que trae el archivo (EA: el GUID). Pasa tal cual a `externalId` al crear. */
+  idExterno?: string | null
 }
 
 export interface ParametroPropuesto {
   nombre: string
   tipo: string | null
+  /** `in`, `out` o `inout` (ParametroLeido.direccion). Ausente = `in`. */
+  direccion?: string | null
 }
 
 /** Un metodo del archivo, tal como lo trajo (REGLA 6: no se descarta). */
@@ -39,6 +43,7 @@ export interface MetodoPropuesto {
   tipoRetorno: string | null
   parametros: ParametroPropuesto[]
   yaExiste: boolean
+  idExterno?: string | null
 }
 
 /** Donde estaba la clase en el diagrama del archivo (EA o UML DI), en sus coordenadas. */
@@ -60,6 +65,7 @@ export interface ClasePropuesta {
   metodos: MetodoPropuesto[]
   /** null si el archivo no la dibuja: va a la grilla. */
   posicion?: PosicionLeida | null
+  idExterno?: string | null
 }
 
 export interface RelacionPropuesta {
@@ -72,6 +78,10 @@ export interface RelacionPropuesta {
   rolOrigen: string | null
   rolDestino: string | null
   identificadora: boolean
+  /** Navegabilidad de cada extremo: true, false o null (sin especificar). */
+  navegableOrigen?: boolean | null
+  navegableDestino?: boolean | null
+  idExterno?: string | null
 }
 
 export interface PropuestaDeImportacion {
@@ -206,6 +216,7 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
       payload: {
         classId: c.id, name: c.nombre.trim(), stereotype: c.estereotipo, isAbstract: c.abstracta,
         x: caja.x, y: caja.y, ...(caja.width ? { width: caja.width } : {}),
+        ...conIdExterno(c.idExterno),
       },
     })
     conteo.clases++
@@ -230,6 +241,10 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
         relationId: nuevoId(), sourceClassId: origen, targetClassId: destino, kind: rel.tipo,
         name: rel.nombre, sourceMultiplicity: rel.multiplicidadOrigen, targetMultiplicity: rel.multiplicidadDestino,
         sourceRole: rel.rolOrigen, targetRole: rel.rolDestino, identifying: rel.identificadora,
+        // true y false se copian; null o ausente = sin especificar, no se manda.
+        ...(typeof rel.navegableOrigen === 'boolean' ? { sourceNavigable: rel.navegableOrigen } : {}),
+        ...(typeof rel.navegableDestino === 'boolean' ? { targetNavigable: rel.navegableDestino } : {}),
+        ...conIdExterno(rel.idExterno),
       },
     })
     conteo.relaciones++
@@ -281,6 +296,7 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
           // Solo si el archivo los trae: sin ellos, el backend pone los de siempre.
           ...(a.visibilidad ? { visibility: a.visibilidad } : {}),
           ...(a.valorPorDefecto ? { defaultValue: a.valorPorDefecto } : {}),
+          ...conIdExterno(a.idExterno),
         },
       })
       conteo.atributos++
@@ -311,8 +327,11 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
         type: 'ADD_METHOD',
         payload: {
           methodId: nuevoId(), classId: idClase, name: m.nombre.trim(),
-          returnType: m.tipoRetorno ?? 'void', params: m.parametros.map((p) => ({ name: p.nombre, type: p.tipo ?? 'string' })),
-          ordinal: ordinal++,
+          returnType: m.tipoRetorno ?? 'void', params: m.parametros.map((p) => {
+            const direction = direccionDe({ direction: p.direccion })
+            return { name: p.nombre, type: p.tipo ?? 'string', ...(direction !== 'in' ? { direction } : {}) }
+          }),
+          ordinal: ordinal++, ...conIdExterno(m.idExterno),
         },
       })
       conteo.metodos++
@@ -321,6 +340,9 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
 
   return { comandos, conteo, avisos }
 }
+
+/** El id del archivo, solo si trae uno (ADR-014, rebanada f): el servidor lo exige de 1 a 255 caracteres; uno mas largo se omite para no romper el lote. */
+const conIdExterno = (id: string | null | undefined) => (id && id.length <= 255 ? { externalId: id } : {})
 
 /** Ancho de una clase en ColabModel (el default de CREATE_CLASS). */
 const ANCHO_CLASE = 170

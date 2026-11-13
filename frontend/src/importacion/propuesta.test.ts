@@ -215,3 +215,86 @@ describe('BATCH en el espejo del cliente', () => {
     expect(estado.relationships).toHaveLength(1)
   })
 })
+
+describe('planDeImportacion: direccion, navegabilidad e id externo (ADR-014, rebanadas d, e y f)', () => {
+  const rica = (): PropuestaDeImportacion => {
+    const p = propuesta()
+    p.clases[0].idExterno = 'EAID_CLIENTE'
+    p.clases[0].atributos[0] = { ...atributo('nombre', 'string'), idExterno: 'EAID_NOMBRE' } as never
+    p.clases[0].metodos = [{
+      nombre: 'buscar', tipoRetorno: 'void', yaExiste: false, idExterno: 'EAID_BUSCAR',
+      parametros: [
+        { nombre: 'a', tipo: 'int' },
+        { nombre: 'b', tipo: 'int', direccion: 'in' },
+        { nombre: 'c', tipo: 'int', direccion: 'OUT' },
+        { nombre: 'd', tipo: 'int', direccion: 'inout' },
+      ],
+    }]
+    p.relaciones = [{
+      claveOrigen: 'p', claveDestino: 'c', tipo: 'ASSOCIATION', nombre: null, multiplicidadOrigen: null,
+      multiplicidadDestino: null, rolOrigen: null, rolDestino: null, identificadora: false,
+      navegableOrigen: false, navegableDestino: true, idExterno: 'EAID_REL',
+    }]
+    return p
+  }
+  const plan = (p: PropuestaDeImportacion) => planDeImportacion(revisionDe(p), estadoVacio('d'), nuevoId)
+  const de = (p: ReturnType<typeof plan>, type: string) => p.comandos.filter((c) => c.type === type)
+
+  it('la clase, el atributo, el metodo y la relacion llevan su externalId', () => {
+    const r = plan(rica())
+    expect(de(r, 'CREATE_CLASS')[0].payload.externalId).toBe('EAID_CLIENTE')
+    expect(de(r, 'ADD_ATTRIBUTE')[0].payload.externalId).toBe('EAID_NOMBRE')
+    expect(de(r, 'ADD_METHOD')[0].payload.externalId).toBe('EAID_BUSCAR')
+    expect(de(r, 'CREATE_RELATION')[0].payload.externalId).toBe('EAID_REL')
+  })
+
+  it('la direccion de cada parametro pasa: out e inout se mandan, in (o ausente) no', () => {
+    const params = de(plan(rica()), 'ADD_METHOD')[0].payload.params as Record<string, unknown>[]
+    expect(params).toEqual([
+      { name: 'a', type: 'int' }, { name: 'b', type: 'int' },
+      { name: 'c', type: 'int', direction: 'out' }, { name: 'd', type: 'int', direction: 'inout' },
+    ])
+  })
+
+  it('la navegabilidad pasa con true y con false', () => {
+    expect(de(plan(rica()), 'CREATE_RELATION')[0].payload)
+      .toMatchObject({ sourceNavigable: false, targetNavigable: true })
+  })
+
+  it('null o ausente es "sin especificar": no se mandan las claves', () => {
+    const p = rica()
+    p.relaciones[0] = { ...p.relaciones[0], navegableOrigen: null, navegableDestino: undefined }
+    const payload = de(plan(p), 'CREATE_RELATION')[0].payload
+    expect(payload).not.toHaveProperty('sourceNavigable')
+    expect(payload).not.toHaveProperty('targetNavigable')
+  })
+
+  it('una propuesta sin nada de esto (la de siempre) no agrega ninguna clave', () => {
+    const r = plan(propuesta())
+    for (const c of r.comandos) expect(c.payload).not.toHaveProperty('externalId')
+  })
+
+  it('un id vacio o de mas de 255 caracteres se omite en vez de romper el lote', () => {
+    const p = rica()
+    p.clases[0].idExterno = ''
+    p.relaciones[0].idExterno = 'x'.repeat(256)
+    const r = plan(p)
+    expect(de(r, 'CREATE_CLASS')[0].payload).not.toHaveProperty('externalId')
+    expect(de(r, 'CREATE_RELATION')[0].payload).not.toHaveProperty('externalId')
+  })
+
+  it('aplicado al modelo, la direccion, la navegabilidad y el id quedan en el diagrama', () => {
+    let estado = estadoVacio('d')
+    const r = planDeImportacion(revisionDe(rica()), estado, nuevoId)
+    r.comandos.forEach((c, i) => {
+      estado = aplicarOperacion(estado, {
+        opId: `o${i}`, seq: i, type: c.type, origin: 'MOUSE', payload: c.payload, userId: 'u', ts: '',
+      } as AppliedOperation)
+    })
+    const cliente = estado.classes.find((c) => c.name === 'Cliente')!
+    expect(cliente.externalId).toBe('EAID_CLIENTE')
+    expect(cliente.methods[0].params[2].direction).toBe('out')
+    expect(cliente.methods[0].externalId).toBe('EAID_BUSCAR')
+    expect(estado.relationships[0]).toMatchObject({ sourceNavigable: false, targetNavigable: true, externalId: 'EAID_REL' })
+  })
+})

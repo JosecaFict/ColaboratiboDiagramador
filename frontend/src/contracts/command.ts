@@ -139,7 +139,6 @@ export interface UmlAttribute {
   /** Regla 9: limites de un atributo numerico. null = sin limite de ese lado. */
   minValue?: number | null
   maxValue?: number | null
-  externalId?: string | null
 }
 
 /**
@@ -188,7 +187,7 @@ export interface UmlParametro {
 }
 
 /** La direccion de un parametro con su valor por defecto. */
-export const direccionDe = (p: { direction?: string | null }): DireccionParametro => {
+export const direccionDe = (p: { direction?: string | null; name?: string; type?: string }): DireccionParametro => {
   const d = (p.direction ?? 'in').toLowerCase()
   return d === 'out' || d === 'inout' ? d : 'in'
 }
