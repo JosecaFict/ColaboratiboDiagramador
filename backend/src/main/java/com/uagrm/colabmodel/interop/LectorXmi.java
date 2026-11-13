@@ -477,7 +477,7 @@ public class LectorXmi implements LectorDeModelo {
                         List<ModeloLeido.AtributoLeido> todos = new ArrayList<>(clase.atributos());
                         todos.addAll(extra);
                         clase = new ModeloLeido.ClaseLeida(clase.clave(), clase.nombre(), clase.estereotipo(),
-                                clase.abstracta(), List.copyOf(todos), clase.metodos());
+                                clase.abstracta(), List.copyOf(todos), clase.metodos(), clase.idExterno());
                     }
                     clases.add(clase);
                     consumidos.add(c.id());
@@ -550,7 +550,8 @@ public class LectorXmi implements LectorDeModelo {
                 if (literales.isEmpty()) {   // EA guarda los literales como atributos
                     for (Nodo p : propiedades(c)) if (p.atr("name") != null) literales.add(atributoSimple(p.atr("name")));
                 }
-                return new ModeloLeido.ClaseLeida(c.id(), nombre, "enumeration", false, List.copyOf(literales), List.of());
+                return new ModeloLeido.ClaseLeida(c.id(), nombre, "enumeration", false, List.copyOf(literales), List.of(),
+                        idExterno(c));
             }
 
             String estereotipo = null;
@@ -586,10 +587,35 @@ public class LectorXmi implements LectorDeModelo {
                 boolean derivado = "true".equalsIgnoreCase(p.atr("isDerived")) || tagVerdadero(p, "eaderived", "derived");
                 atributos.add(new ModeloLeido.AtributoLeido(nombreAtr.trim(), tipo.nombre(), pk, requerido, unico,
                         multivaluado, derivado, tieneEst(p, "partialkey", "discriminator"), visibilidadDe(p),
-                        valorPorDefectoDe(p), atributoEstatico(p), atributoSoloLectura(p)));
+                        valorPorDefectoDe(p), atributoEstatico(p), atributoSoloLectura(p), idExterno(p)));
             }
             return new ModeloLeido.ClaseLeida(c.id(), nombre, estereotipo, abstracta, List.copyOf(atributos),
-                    metodosDe(c));
+                    metodosDe(c), idExterno(c));
+        }
+
+        /**
+         * Direccion de un parametro (rebanada d): UML 2.x `direction="in|out|inout"`, UML 1.x `kind="in|out|inout"`.
+         * `return` no llega aca (es el retorno). Ausente o desconocida, `in`. EA repite `direction` en su
+         * ownedParameter; su Extension no trae otra forma conocida (pendiente de un export real con out/inout).
+         */
+        private static String direccionDe(Nodo pn) {
+            String d = pn.atr("direction") != null ? pn.atr("direction") : pn.atr("kind");
+            if (d == null) return "in";
+            String t = d.trim().toLowerCase(Locale.ROOT);
+            return t.equals("out") || t.equals("inout") ? t : "in";
+        }
+
+        /**
+         * Identificador del archivo (rebanada f): el `xmi:id` tal como viene (en EA, `EAID_...`, que es su GUID con
+         * guiones bajos) o, en XMI 1.1 de EA que no lo escribe, el valor etiquetado `ea_guid`. Los ids que el lector
+         * se inventa (`#linea...`) no cuentan. Vacio o de mas de 255 caracteres, null.
+         */
+        private String idExterno(Nodo n) {
+            String id = n.id();
+            if (id == null || id.startsWith("#linea")) id = tag(n, "eaguid");
+            if (id == null) return null;
+            id = id.trim();
+            return id.isEmpty() || id.length() > 255 ? null : id;
         }
 
         /**
@@ -669,7 +695,8 @@ public class LectorXmi implements LectorDeModelo {
                     }
                     String nombreParam = pn.atr("name");
                     if (nombreParam == null || nombreParam.isBlank()) continue;
-                    parametros.add(new ModeloLeido.ParametroLeido(nombreParam.trim(), tipoDe(pn).nombre()));
+                    parametros.add(new ModeloLeido.ParametroLeido(nombreParam.trim(), tipoDe(pn).nombre(),
+                            direccionDe(pn)));
                 }
                 String tipoRetorno = retorno != null ? tipoDe(retorno).nombre() : null;
                 if (tipoRetorno == null) tipoRetorno = tipoDe(op).nombre();
@@ -677,7 +704,7 @@ public class LectorXmi implements LectorDeModelo {
                         || tagVerdadero(op, "eaopstatic");
                 boolean abstracto = "true".equalsIgnoreCase(op.atr("isAbstract")) || tagVerdadero(op, "eaopabstract");
                 metodos.add(new ModeloLeido.MetodoLeido(nombreOp.trim(), tipoRetorno == null ? "void" : tipoRetorno,
-                        List.copyOf(parametros), visibilidadDe(op), estatico, abstracto));
+                        List.copyOf(parametros), visibilidadDe(op), estatico, abstracto, idExterno(op)));
             }
             return metodos;
         }
@@ -953,6 +980,9 @@ public class LectorXmi implements LectorDeModelo {
             boolean consumido;
             /** Vino de un conector de EA: source/target y el rombo son explicitos, no hay que adivinar. */
             boolean deConectorEa;
+            /** Navegabilidad de los extremos a y b (rebanada e): null = el archivo no la dice. */
+            Boolean navA;
+            Boolean navB;
 
             Enlace(Nodo nodo, String tipo) {
                 this.nodo = nodo;
@@ -1089,6 +1119,8 @@ public class LectorXmi implements LectorDeModelo {
                         + " archivo: se omitio.");
                 return null;
             }
+            e.navA = navegabilidadDeclarada(x, y, d);
+            e.navB = navegabilidadDeclarada(y, x, d);
             e.multA = multiplicidad(x);
             e.multB = multiplicidad(y);
             e.rolA = nombreDe(x);
@@ -1117,6 +1149,26 @@ public class LectorXmi implements LectorDeModelo {
          */
         private boolean navegable(Nodo extremo, Nodo asociacion) {
             if (extremo.atr("isNavigable") != null) return "true".equalsIgnoreCase(extremo.atr("isNavigable"));
+            if (referencias(asociacion, "navigableOwnedEnd").contains(extremo.id())) return true;
+            for (Nodo p = extremo.padre; p != null; p = p.padre) if (p == asociacion) return false;
+            return true;
+        }
+
+        /**
+         * Navegabilidad de un extremo solo cuando el archivo la dice (rebanada e); si no, null.
+         * UML 1.x: `isNavigable` de cada AssociationEnd. UML 2.5.1 (11.5.4): un extremo en `navigableOwnedEnd` o
+         * dentro de una clase (ownedAttribute con `association`) es navegable; uno que pertenece a la asociacion
+         * (ownedEnd) y no esta en `navigableOwnedEnd` no lo es. Pero un archivo con AMBOS extremos como ownedEnd
+         * (lo que escribe EA, que dice la navegabilidad en su Extension) no declara nada: null en los dos.
+         */
+        private Boolean navegabilidadDeclarada(Nodo extremo, Nodo otro, Nodo asociacion) {
+            if (extremo.atr("isNavigable") != null) return "true".equalsIgnoreCase(extremo.atr("isNavigable"));
+            if (extremo.esLocal("AssociationEnd")) return null;
+            if (esNavegableUml2(extremo, asociacion)) return true;
+            return esNavegableUml2(otro, asociacion) ? Boolean.FALSE : null;
+        }
+
+        private boolean esNavegableUml2(Nodo extremo, Nodo asociacion) {
             if (referencias(asociacion, "navigableOwnedEnd").contains(extremo.id())) return true;
             for (Nodo p = extremo.padre; p != null; p = p.padre) if (p == asociacion) return false;
             return true;
@@ -1151,6 +1203,10 @@ public class LectorXmi implements LectorDeModelo {
             e.deConectorEa = true;
             e.multA = origen.hijo("type").map(t -> deTexto(t.atr("multiplicity"))).orElse(null);
             e.multB = destino.hijo("type").map(t -> deTexto(t.atr("multiplicity"))).orElse(null);
+            if (tipo.equals("Association")) {
+                e.navA = navegabilidadEa(origen);
+                e.navB = navegabilidadEa(destino);
+            }
             e.rolA = origen.hijo("role").map(r -> r.atr("name")).filter(s -> !s.isBlank()).orElse(null);
             e.rolB = destino.hijo("role").map(r -> r.atr("name")).filter(s -> !s.isBlank()).orElse(null);
             String agA = origen.hijo("type").map(t -> agregacion(t.atr("aggregation"))).orElse(null);
@@ -1175,6 +1231,26 @@ public class LectorXmi implements LectorDeModelo {
             }
             if (e.nodo.id() == null) consumidos.add(c.idref());
             return e;
+        }
+
+        /**
+         * La Extension de EA dice la navegabilidad de cada extremo en `<style value="...Navigable=X;"/>`:
+         * `Navigable`, `Non-Navigable` o `Unspecified` (null). `<modifiers isNavigable>` no sirve: EA escribe
+         * `false` tambien con `Unspecified`.
+         */
+        private static Boolean navegabilidadEa(Nodo extremo) {
+            String estilo = extremo.hijo("style").map(x -> x.atr("value")).orElse(null);
+            if (estilo == null) return null;
+            for (String par : estilo.split(";")) {
+                String[] kv = par.split("=", 2);
+                if (kv.length == 2 && kv[0].trim().equalsIgnoreCase("Navigable")) {
+                    String v = kv[1].trim().toLowerCase(Locale.ROOT);
+                    if (v.equals("navigable")) return true;
+                    if (v.equals("non-navigable")) return false;
+                    return null;
+                }
+            }
+            return null;
         }
 
         private Enlace generalizacion(Nodo g) {
@@ -1220,7 +1296,7 @@ public class LectorXmi implements LectorDeModelo {
             e.consumido = true;
             if (e.tipo.equals("Generalization")) {
                 return new ModeloLeido.RelacionLeida(e.a, e.b, RelationKind.GENERALIZATION, null, null, null, null, null,
-                        false);
+                        false, null, null, idExternoDe(e));
             }
             if (e.tipo.equals("Dependency")) {
                 // Una realizacion va de la clase a la interfaz (V1 del contrato v1). Si el archivo la dibuja
@@ -1231,13 +1307,13 @@ public class LectorXmi implements LectorDeModelo {
                     if (proveedor != null && esInterfaz(proveedor) && cliente != null && !esInterfaz(cliente)
                             && !cliente.es("Enumeration") && !tieneEst(cliente, "enumeration", "enum")) {
                         return new ModeloLeido.RelacionLeida(e.a, e.b, RelationKind.REALIZATION, nombreDe(e.nodo), null,
-                                null, null, null, false);
+                                null, null, null, false, null, null, idExternoDe(e));
                     }
                     advertencias.add("La realizacion entre " + nombreDe(cliente) + " y " + nombreDe(proveedor)
                             + " no va de una clase a una interfaz: entra como dependencia.");
                 }
                 return new ModeloLeido.RelacionLeida(e.a, e.b, RelationKind.DEPENDENCY, nombreDe(e.nodo), null, null,
-                        null, null, false);
+                        null, null, false, null, null, idExternoDe(e));
             }
             // Los extremos se toman por posicion y no por id de clase: en una
             // reflexiva los dos extremos son de la misma clase.
@@ -1255,6 +1331,8 @@ public class LectorXmi implements LectorDeModelo {
                            ? "los extremos" : "un conector") + ": UML 1, UML 2 y EA marcan el rombo en extremos"
                         + " distintos. Si quedo al reves, corregila despues de importar.");
             }
+            Boolean navA = invertir ? e.navB : e.navA;
+            Boolean navB = invertir ? e.navA : e.navB;
             Mult ma = invertir ? e.multB : e.multA;
             Mult mb = invertir ? e.multA : e.multB;
             String rolA = invertir ? e.rolB : e.rolA;
@@ -1266,7 +1344,7 @@ public class LectorXmi implements LectorDeModelo {
             }
             return new ModeloLeido.RelacionLeida(a, b, tipo, nombreDe(e.nodo),
                     ma == null ? null : ma.texto(), mb == null ? null : mb.texto(), limpiarRol(rolA), limpiarRol(rolB),
-                    false);
+                    false, navA, navB, idExternoDe(e));
         }
 
         /**
@@ -1283,6 +1361,13 @@ public class LectorXmi implements LectorDeModelo {
             advertencias.add("La clase asociativa " + nombreDe(e.nodo) + " se leyo como una clase unida a "
                     + nombreDe(porId.get(e.a)) + " y a " + nombreDe(porId.get(e.b)) + " (punto de ambiguedad A-4): se"
                     + " pierde que el par no se pueda repetir.");
+        }
+
+        /** El id de la relacion: el de la asociacion o, si el conector de EA no tiene elemento UML, el del conector. */
+        private String idExternoDe(Enlace e) {
+            String id = idExterno(e.nodo);
+            if (id == null && e.nodo.idref() != null && !e.nodo.idref().startsWith("#linea")) id = e.nodo.idref();
+            return id;
         }
 
         private static String limpiarRol(String rol) {
@@ -1362,14 +1447,15 @@ public class LectorXmi implements LectorDeModelo {
             if (participantes.size() == 2 && propios.isEmpty()) {
                 relaciones.add(new ModeloLeido.RelacionLeida(participantes.get(0), participantes.get(1),
                         RelationKind.ASSOCIATION, nombre, texto(mults.get(0)), texto(mults.get(1)), roles.get(0),
-                        roles.get(1), identificadora));
+                        roles.get(1), identificadora, null, null, idExterno(r)));
                 return;
             }
             if (participantes.size() < 2) {
                 advertencias.add("La relacion ERD \"" + nombre + "\" no une dos entidades del archivo: se omitio.");
                 return;
             }
-            clases.add(new ModeloLeido.ClaseLeida(r.id(), nombre, null, false, List.copyOf(propios), List.of()));
+            clases.add(new ModeloLeido.ClaseLeida(r.id(), nombre, null, false, List.copyOf(propios), List.of(),
+                    idExterno(r)));
             for (int i = 0; i < participantes.size(); i++) {
                 relaciones.add(new ModeloLeido.RelacionLeida(participantes.get(i), r.id(), RelationKind.ASSOCIATION,
                         null, "1", "0..*", roles.get(i), null, false));
@@ -1610,7 +1696,7 @@ public class LectorXmi implements LectorDeModelo {
                     advertencias.add("Hay dos clases llamadas " + c.nombre() + " (en paquetes distintos): la segunda se"
                             + " importa como " + nombre + ".");
                     c = new ModeloLeido.ClaseLeida(c.clave(), nombre, c.estereotipo(), c.abstracta(), c.atributos(),
-                            c.metodos());
+                            c.metodos(), c.idExterno());
                 }
                 r.add(c);
             }
