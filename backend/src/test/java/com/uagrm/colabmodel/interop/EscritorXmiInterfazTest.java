@@ -43,7 +43,7 @@ class EscritorXmiInterfazTest {
         return UUID.fromString(String.format("c0000000-0000-4000-8000-%012d", n));
     }
 
-    private static UmlClass clase(UUID id, String nombre, String estereotipo, boolean abstracta) {
+    static UmlClass clase(UUID id, String nombre, String estereotipo, boolean abstracta) {
         UmlClass c = new UmlClass();
         c.setId(id);
         c.setDiagramId(DIAGRAMA);
@@ -53,7 +53,7 @@ class EscritorXmiInterfazTest {
         return c;
     }
 
-    private static UmlAttribute atributo(int n, UUID clase, String nombre, String tipo, boolean pk) {
+    static UmlAttribute atributo(int n, UUID clase, String nombre, String tipo, boolean pk) {
         UmlAttribute a = new UmlAttribute();
         a.setId(UUID.fromString(String.format("a0000000-0000-4000-8000-%012d", n)));
         a.setClassId(clase);

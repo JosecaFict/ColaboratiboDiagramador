@@ -73,7 +73,7 @@
         <extendedProperties tagged="0" package_name="ColabModel"/>
         <attributes>
           <attribute xmi:idref="EAID_A0000000_0000_4000_8000_000000000001" name="nombre" scope="Private">
-            <properties type="string" derived="0" collection="false" changeability="changeable"/>
+            <properties type="string" derived="0" collection="false" static="0" changeability="changeable"/>
           </attribute>
         </attributes>
       </element>
@@ -85,7 +85,7 @@
         <extendedProperties tagged="0" package_name="ColabModel"/>
         <attributes>
           <attribute xmi:idref="EAID_A0000000_0000_4000_8000_000000000002" name="codigo" scope="Private">
-            <properties type="int" derived="0" collection="false" changeability="changeable"/>
+            <properties type="int" derived="0" collection="false" static="0" changeability="changeable"/>
           </attribute>
         </attributes>
       </element>
@@ -97,7 +97,7 @@
         <extendedProperties tagged="0" package_name="ColabModel"/>
         <attributes>
           <attribute xmi:idref="EAID_A0000000_0000_4000_8000_000000000003" name="total" scope="Private">
-            <properties type="decimal" derived="0" collection="false" changeability="changeable"/>
+            <properties type="decimal" derived="0" collection="false" static="0" changeability="changeable"/>
           </attribute>
         </attributes>
         <operations>
