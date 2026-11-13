@@ -323,7 +323,11 @@ public final class EscritorXmi {
                     "visibility", visibilidad(a.getVisibility()),
                     "type", ea ? null : idTipo.get(a.getDataType()),   // EA tipa con un hijo <type>, no con atributo
                     "isID", a.isPk() ? "true" : null,
-                    "isDerived", a.isDerived() ? "true" : null);
+                    "isDerived", a.isDerived() ? "true" : null,
+                    // Rebanada (c): UML 2.5.1 StructuralFeature.isReadOnly y Feature.isStatic. Solo si son true,
+                    // asi un modelo sin ellos exporta igual que antes.
+                    "isStatic", a.isStatic() ? "true" : null,
+                    "isReadOnly", a.isReadOnly() ? "true" : null);
             if (!ea) tipoOmg(x, a.getDataType());
             // Solo los multivaluados llevan multiplicidad: en los demas EA mostraba [0..1] en la caja.
             if (a.isMultivalued()) multiplicidad(x, ida, a.isRequired() || a.isPk() ? "1" : "0", "*");
@@ -711,7 +715,12 @@ public final class EscritorXmi {
                             "scope", a.getVisibility() == null ? "Private" : capital(a.getVisibility().name()));
                     // `type` es el nombre del tipo, como lo muestra EA (en un export real: type="date").
                     x.vacio("properties", "type", a.getDataType(), "derived", a.isDerived() ? "1" : "0",
-                            "collection", a.isMultivalued() ? "true" : "false", "changeability", "changeable");
+                            "collection", a.isMultivalued() ? "true" : "false",
+                            // HIPOTESIS (ningun export real de EA trae un atributo estatico ni de solo lectura; todos
+                            // traen static="0" changeability="changeable"): static="1" y changeability="frozen" son
+                            // los valores de EA para «estatico» y «solo lectura» (t_attribute.IsStatic, Changeable).
+                            "static", a.isStatic() ? "1" : "0",
+                            "changeability", a.isReadOnly() ? "frozen" : "changeable");
                     if (a.isMultivalued()) {
                         x.vacio("bounds", "lower", a.isRequired() || a.isPk() ? "1" : "0", "upper", "*");
                     }
