@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { SIMBOLO_VISIBILIDAD, esEnumeracion } from '../contracts/command'
+import { SIMBOLO_VISIBILIDAD, direccionDe, esEnumeracion } from '../contracts/command'
 import type {
   ElementLayout, NotationView, UmlAttribute, UmlClass, UmlMethod, UmlRelationship,
 } from '../contracts/command'
 import { posicionarAtributos } from './chenLayout'
+import { marcasDeNavegabilidad, trazosDeCruz } from './navegabilidad'
 
 interface Punto { x: number; y: number }
 interface Caja { x: number; y: number; width: number; height: number }
@@ -164,7 +165,11 @@ function firmaDeAtributo(a: UmlAttribute): string {
 
 /** "+ prestar(socio: uuid, dias: int): boolean", como se escribe en UML. */
 function firmaDeMetodo(m: UmlMethod): string {
-  const params = m.params.map((p) => `${p.name}: ${p.type}`).join(', ')
+  // UML 2.5.1: la direccion va delante del parametro, y solo si no es la de siempre (`in`).
+  const params = m.params.map((p) => {
+    const d = direccionDe(p)
+    return `${d === 'in' ? '' : d + ' '}${p.name}: ${p.type}`
+  }).join(', ')
   const retorno = m.returnType && m.returnType !== 'void' ? `: ${m.returnType}` : ''
   return `${SIMBOLO_VISIBILIDAD[m.visibility]} ${m.name}(${params})${retorno}`
 }
@@ -821,6 +826,11 @@ export function Canvas({
                   orient="auto" markerUnits="userSpaceOnUse">
             <path d="M0,6 L9,0 L18,6 L9,12 z" fill="var(--secundario)" stroke="var(--secundario)" strokeWidth={1.4} />
           </marker>
+          {/* Navegabilidad en el extremo ORIGEN: la misma punta abierta, girada. */}
+          <marker id="flecha-navegable-inicio" markerWidth="14" markerHeight="12" refX="12" refY="6"
+                  orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+            <path d="M0,0 L12,6 L0,12" fill="none" stroke="var(--secundario)" strokeWidth={1.4} />
+          </marker>
         </defs>
 
         {/* ---------------- RELACIONES ---------------- */}
@@ -844,6 +854,7 @@ export function Canvas({
           const m = medioDelCamino(puntos)
           const total = r.sourceParticipation === 'TOTAL' || r.targetParticipation === 'TOTAL'
           const n = notacion(r.kind)
+          const nav = marcasDeNavegabilidad(r, n)
           const elegida = relacionSeleccionada === r.id
           const trazo = puntos.map((p) => `${p.x},${p.y}`).join(' ')
 
@@ -853,7 +864,17 @@ export function Canvas({
                         stroke={elegida ? 'var(--acento)' : resaltados?.[r.id] ? COLOR_RESALTE[resaltados[r.id]] : 'var(--tenue)'}
                         strokeWidth={elegida || resaltados?.[r.id] ? 2.5 : total && view === 'CHEN' ? 3 : 1.5}
                         strokeDasharray={n.punteada ? '6 4' : undefined}
-                        markerStart={n.inicio} markerEnd={n.fin} />
+                        markerStart={nav.inicio} markerEnd={nav.fin} />
+
+              {/* No navegable (UML 11.5.4): una "x" cerca de ese extremo. */}
+              {nav.cruces.origen && trazosDeCruz(a, puntos[1]).map((t, i) => (
+                <line key={'xo' + i} x1={t[0]} y1={t[1]} x2={t[2]} y2={t[3]} className="cruz-no-navegable"
+                      stroke="var(--secundario)" strokeWidth={1.6} pointerEvents="none" />
+              ))}
+              {nav.cruces.destino && trazosDeCruz(b, puntos[puntos.length - 2]).map((t, i) => (
+                <line key={'xd' + i} x1={t[0]} y1={t[1]} x2={t[2]} y2={t[3]} className="cruz-no-navegable"
+                      stroke="var(--secundario)" strokeWidth={1.6} pointerEvents="none" />
+              ))}
 
               {/* Una franja invisible por SEGMENTO: acertarle a 1.5px es
                   imposible, y ademas asi se sabe donde insertar el quiebre. */}

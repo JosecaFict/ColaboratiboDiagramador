@@ -67,6 +67,7 @@ export function aplicarOperacion(estado: EstadoModelo, op: AppliedOperation): Es
         weak: p.weak ?? false, erKind: (p.erKind ?? 'STRONG') as ErKind,
         inheritanceStrategy: 'JOINED',
         attributes: [], methods: [],
+        ...(p.externalId ? { externalId: p.externalId } : {}),
       }
       const layout: ElementLayout = {
         elementId: p.classId, x: p.x ?? 200, y: p.y ?? 200,
@@ -106,6 +107,7 @@ export function aplicarOperacion(estado: EstadoModelo, op: AppliedOperation): Es
         parentAttributeId: p.parentAttributeId ?? null,
         minValue: p.minValue ?? null, maxValue: p.maxValue ?? null,
         ...(p.isStatic ? { isStatic: true } : {}), ...(p.readOnly ? { readOnly: true } : {}),
+        ...(p.externalId ? { externalId: p.externalId } : {}),
       }
       return conClase(estado, p.classId, (c) => ({ ...c, attributes: [...c.attributes, a] }))
     }
@@ -133,6 +135,7 @@ export function aplicarOperacion(estado: EstadoModelo, op: AppliedOperation): Es
         returnType: p.returnType ?? 'void', params: p.params ?? [],
         visibility: p.visibility ?? 'PUBLIC', ordinal: p.ordinal ?? 0,
         ...(p.isStatic ? { isStatic: true } : {}), ...(p.isAbstract ? { isAbstract: true } : {}),
+        ...(p.externalId ? { externalId: p.externalId } : {}),
       }
       return conClase(estado, p.classId, (c) => ({ ...c, methods: [...c.methods, m] }))
     }
@@ -167,6 +170,10 @@ export function aplicarOperacion(estado: EstadoModelo, op: AppliedOperation): Es
         sourceParticipation: (p.sourceParticipation ?? null) as Participation | null,
         targetParticipation: (p.targetParticipation ?? null) as Participation | null,
         degree: p.degree ?? 2,
+        // Rebanadas e y f: solo si vinieron (null = sin especificar, igual que ausente).
+        ...(p.sourceNavigable != null ? { sourceNavigable: p.sourceNavigable } : {}),
+        ...(p.targetNavigable != null ? { targetNavigable: p.targetNavigable } : {}),
+        ...(p.externalId ? { externalId: p.externalId } : {}),
       }
       return { ...estado, relationships: [...estado.relationships, r] }
     }

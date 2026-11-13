@@ -137,6 +137,7 @@ export interface UmlAttribute {
   /** Regla 9: limites de un atributo numerico. null = sin limite de ese lado. */
   minValue?: number | null
   maxValue?: number | null
+  externalId?: string | null
 }
 
 /**
@@ -174,9 +175,20 @@ export const SIMBOLO_VISIBILIDAD: Record<Visibility, string> = {
   PUBLIC: '+', PRIVATE: '-', PROTECTED: '#', PACKAGE: '~',
 }
 
+/** Direccion de un parametro (UML 2.5.1, 9.4.3). `return` no existe: el retorno va en `returnType`. */
+export type DireccionParametro = 'in' | 'out' | 'inout'
+
 export interface UmlParametro {
   name: string
   type: string
+  /** ADR-014 (rebanada d). Ausente = `in`: asi lo leen los snapshots y versiones anteriores. */
+  direction?: DireccionParametro
+}
+
+/** La direccion de un parametro con su valor por defecto. */
+export const direccionDe = (p: { direction?: string | null }): DireccionParametro => {
+  const d = (p.direction ?? 'in').toLowerCase()
+  return d === 'out' || d === 'inout' ? d : 'in'
 }
 
 /**
@@ -195,6 +207,8 @@ export interface UmlMethod {
   isStatic?: boolean
   /** UML 2.5.1 isAbstract (D-15). Ausente = false. Solo en una clase abstracta o una interfaz. */
   isAbstract?: boolean
+  /** Identidad que trae el archivo de EA (rebanada f). Se fija al crear; solo lectura. */
+  externalId?: string | null
 }
 
 export interface UmlClass {
@@ -208,6 +222,7 @@ export interface UmlClass {
   inheritanceStrategy: InheritanceStrategy
   attributes: UmlAttribute[]
   methods: UmlMethod[]
+  externalId?: string | null
 }
 
 export interface UmlRelationship {
@@ -226,6 +241,10 @@ export interface UmlRelationship {
   sourceParticipation?: Participation | null
   targetParticipation?: Participation | null
   degree: number
+  /** Navegabilidad de cada extremo (UML 2.5.1, 11.5.4, rebanada e). null/ausente = sin especificar. */
+  sourceNavigable?: boolean | null
+  targetNavigable?: boolean | null
+  externalId?: string | null
 }
 
 export interface Punto { x: number; y: number }

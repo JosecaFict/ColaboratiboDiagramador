@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { SIMBOLO_VISIBILIDAD, esEmbebible, esEnumeracion } from '../contracts/command'
+import { SIMBOLO_VISIBILIDAD, direccionDe, esEmbebible, esEnumeracion } from '../contracts/command'
+import type { DireccionParametro } from '../contracts/command'
+import { IdExterno } from './IdExterno'
 import type {
   InheritanceStrategy, UmlAttribute, UmlClass, UmlMethod, Visibility,
 } from '../contracts/command'
@@ -30,9 +32,15 @@ export interface NuevoMetodo {
   params: { name: string; type: string }[]
 }
 
+const DIRECCIONES: DireccionParametro[] = ['in', 'out', 'inout']
+
 /** "+ prestar(socio: uuid, dias: int): boolean" */
 function firmaDe(m: UmlMethod): string {
-  const params = m.params.map((p) => p.name + ': ' + p.type).join(', ')
+  // UML 2.5.1: la direccion va delante del parametro, solo si no es `in`.
+  const params = m.params.map((p) => {
+    const d = direccionDe(p)
+    return (d === 'in' ? '' : d + ' ') + p.name + ': ' + p.type
+  }).join(', ')
   const ret = m.returnType && m.returnType !== 'void' ? ': ' + m.returnType : ''
   return SIMBOLO_VISIBILIDAD[m.visibility] + ' ' + m.name + '(' + params + ')' + ret
 }
@@ -205,6 +213,7 @@ export function PanelPropiedades({
           }}
         />
       </label>
+      <IdExterno valor={clase.externalId} />
 
       {esRaizDeJerarquia && (
         <div className="props-herencia">
@@ -251,6 +260,7 @@ export function PanelPropiedades({
       <ul className="props-attrs">
         {clase.attributes.map((a) => (
           <li key={a.id}>
+            <IdExterno valor={a.externalId} />
             <div className="props-attr-fila">
               <input
                 className="props-attr-nombre"
@@ -393,6 +403,24 @@ export function PanelPropiedades({
                   </label>
                 ))}
             </span>
+            {m.params.length > 0 && (
+              <span className="props-direcciones">
+                {m.params.map((p, i) => (
+                  <label key={i} title="UML: dirección del parámetro (in, out o inout)">
+                    <span>{p.name}</span>
+                    <select value={direccionDe(p)} disabled={soloLectura}
+                            aria-label={'Dirección de ' + p.name}
+                            onChange={(e) => onActualizarMetodo(m.id, {
+                              // Se manda la lista entera: el servidor reemplaza `params` (ADR-014).
+                              params: m.params.map((q, j) => (j === i ? { ...q, direction: e.target.value } : q)),
+                            })}>
+                      {DIRECCIONES.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </span>
+            )}
+            <IdExterno valor={m.externalId} />
             <button className="props-quitar" disabled={soloLectura}
                     onClick={() => onQuitarMetodo(m.id)}
                     title="Quitar metodo (para cambiarle la firma, quitalo y agregalo de nuevo)">✕</button>

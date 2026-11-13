@@ -3,6 +3,7 @@ import type {
   UmlMethod, UmlRelationship,
 } from '../contracts/command'
 import { aplicarOperacion, type EstadoModelo } from '../canvas/applyOperation'
+import { direccionDe } from '../contracts/command'
 
 /**
  * DESHACER / REHACER LOCAL (ADR-027, ADR-029, ADR-030).
@@ -83,12 +84,13 @@ export const editaEnSitio = (t: CommandType) => EN_SITIO.has(t)
  */
 const CAMPOS_ATRIBUTO = ['name', 'dataType', 'visibility', 'length', 'pk', 'required', 'unique',
   'defaultValue', 'ordinal', 'multivalued', 'derived', 'partialKey', 'isStatic', 'readOnly',
-  'minValue', 'maxValue'] as const
-const CAMPOS_METODO = ['name', 'returnType', 'visibility', 'isStatic', 'isAbstract'] as const
+  'minValue', 'maxValue', 'externalId'] as const
+const CAMPOS_METODO = ['name', 'returnType', 'visibility', 'isStatic', 'isAbstract', 'externalId'] as const
 /** Banderas UML que un snapshot anterior no trae: ausente = false, como las lee el servidor. */
 const BANDERAS_FALSAS = ['isStatic', 'isAbstract', 'readOnly'] as const
 const CAMPOS_RELACION = ['kind', 'name', 'sourceRole', 'targetRole', 'sourceMultiplicity',
-  'targetMultiplicity', 'identifying', 'sourceParticipation', 'targetParticipation'] as const
+  'targetMultiplicity', 'identifying', 'sourceParticipation', 'targetParticipation',
+  'sourceNavigable', 'targetNavigable', 'externalId'] as const
 
 /**
  * El inverso de un comando, calculado ANTES de enviarlo, con su etiqueta.
@@ -310,7 +312,12 @@ export function entradaDe(
       if (!encontrado) return null
       const [m, c] = encontrado
       const vigente = { ...m, ...Object.fromEntries(BANDERAS_FALSAS.filter((k) => !(k in m)).map((k) => [k, false])) }
-      const { antes, despues } = soloLoCambiado(p, 'methodId', vigente as unknown as Record<string, unknown>)
+      // `direction` ausente = `in`: el servidor compara la lista canonica (ADR-014), no la del snapshot viejo.
+      const conDireccion = (ps: unknown) => Array.isArray(ps)
+        ? ps.map((q) => ({ ...(q as object), direction: direccionDe(q as { direction?: string }) })) : ps
+      const { antes, despues } = soloLoCambiado(p, 'methodId',
+        { ...vigente, params: conDireccion(m.params) } as unknown as Record<string, unknown>)
+      if ('params' in despues) despues.params = conDireccion(despues.params) as never
       return enSitio(type, `editar ${c.name}.${m.name}()`, { methodId: p.methodId }, antes, despues)
     }
 
@@ -386,7 +393,7 @@ function restaurarClase(estado: EstadoModelo, c: UmlClass, relaciones: UmlRelati
   const l = estado.layout[c.id]
   const pasos: Paso[] = [{ type: 'CREATE_CLASS', payload: {
     classId: c.id, name: c.name, stereotype: c.stereotype ?? null, isAbstract: c.isAbstract,
-    weak: c.weak, erKind: c.erKind,
+    weak: c.weak, erKind: c.erKind, ...(c.externalId ? { externalId: c.externalId } : {}),
     x: l?.x ?? 200, y: l?.y ?? 200, width: l?.width ?? 170, height: l?.height ?? 60,
     esperado: { eliminada: true },
   } }]
@@ -411,6 +418,7 @@ function agregarAtributo(a: UmlAttribute): Paso {
     derived: a.derived, partialKey: a.partialKey, parentAttributeId: a.parentAttributeId ?? null,
     minValue: a.minValue ?? null, maxValue: a.maxValue ?? null,
     ...(a.isStatic ? { isStatic: true } : {}), ...(a.readOnly ? { readOnly: true } : {}),
+    ...(a.externalId ? { externalId: a.externalId } : {}),
     esperado: { existe: false },
   } }
 }
@@ -420,6 +428,7 @@ function agregarMetodo(m: UmlMethod): Paso {
     classId: m.classId, methodId: m.id, name: m.name, returnType: m.returnType, params: m.params,
     visibility: m.visibility, ordinal: m.ordinal,
     ...(m.isStatic ? { isStatic: true } : {}), ...(m.isAbstract ? { isAbstract: true } : {}),
+    ...(m.externalId ? { externalId: m.externalId } : {}),
     esperado: { existe: false },
   } }
 }
@@ -432,6 +441,10 @@ function restaurarRelacion(estado: EstadoModelo, r: UmlRelationship): Paso[] {
     sourceMultiplicity: r.sourceMultiplicity ?? null, targetMultiplicity: r.targetMultiplicity ?? null,
     identifying: r.identifying, sourceParticipation: r.sourceParticipation ?? null,
     targetParticipation: r.targetParticipation ?? null, degree: r.degree,
+    // Rebanadas e y f: la relacion vuelve con su navegabilidad e identidad (solo si las tenia).
+    ...(r.sourceNavigable != null ? { sourceNavigable: r.sourceNavigable } : {}),
+    ...(r.targetNavigable != null ? { targetNavigable: r.targetNavigable } : {}),
+    ...(r.externalId ? { externalId: r.externalId } : {}),
     esperado: { eliminada: true },
   } }]
   const quiebres = estado.layout[r.id]?.waypoints ?? []
