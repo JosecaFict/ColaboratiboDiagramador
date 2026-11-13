@@ -83,6 +83,50 @@ describe('planDeImportacion', () => {
     expect(nombre.payload).not.toHaveProperty('defaultValue')
   })
 
+  it('las marcas de atributo (estatico, solo lectura) viajan en ADD_ATTRIBUTE solo si son verdaderas', () => {
+    const p = propuesta()
+    p.clases[0].atributos.push(
+      { ...atributo('contador', 'int'), esEstatico: true },
+      { ...atributo('codigo', 'string'), soloLectura: true },
+      { ...atributo('ambas', 'string'), esEstatico: true, soloLectura: true },
+      { ...atributo('falsas', 'string'), esEstatico: false, soloLectura: false },
+    )
+    const cmds = planDeImportacion(revisionDe(p), estadoVacio('d'), nuevoId).comandos.filter((c) => c.type === 'ADD_ATTRIBUTE')
+    const de = (n: string) => cmds.find((c) => c.payload.name === n)!.payload
+    expect(de('contador')).toMatchObject({ isStatic: true }); expect(de('contador')).not.toHaveProperty('readOnly')
+    expect(de('codigo')).toMatchObject({ readOnly: true }); expect(de('codigo')).not.toHaveProperty('isStatic')
+    expect(de('ambas')).toMatchObject({ isStatic: true, readOnly: true })
+    for (const n of ['nombre', 'falsas']) {   // sin marcas o en false: ni la clave va
+      expect(de(n)).not.toHaveProperty('isStatic'); expect(de(n)).not.toHaveProperty('readOnly')
+    }
+  })
+
+  it('las marcas de metodo (estatico, abstracto) viajan en ADD_METHOD solo si son verdaderas', () => {
+    const p = propuesta()
+    const m = (nombre: string, extra = {}) => ({ nombre, tipoRetorno: 'void', parametros: [], yaExiste: false, ...extra })
+    p.clases[0].metodos.push(m('crear', { esEstatico: true }), m('calcular', { esAbstracto: true }),
+      m('ambos', { esEstatico: true, esAbstracto: true }), m('normal'))
+    const cmds = planDeImportacion(revisionDe(p), estadoVacio('d'), nuevoId).comandos.filter((c) => c.type === 'ADD_METHOD')
+    const de = (n: string) => cmds.find((c) => c.payload.name === n)!.payload
+    expect(de('crear')).toMatchObject({ isStatic: true }); expect(de('crear')).not.toHaveProperty('isAbstract')
+    expect(de('calcular')).toMatchObject({ isAbstract: true }); expect(de('calcular')).not.toHaveProperty('isStatic')
+    expect(de('ambos')).toMatchObject({ isStatic: true, isAbstract: true })
+    expect(de('normal')).not.toHaveProperty('isStatic'); expect(de('normal')).not.toHaveProperty('isAbstract')
+  })
+
+  it('los comandos con marcas, aplicados al modelo, dejan isStatic/readOnly/isAbstract en los miembros', () => {
+    const p = propuesta()
+    p.clases[0].atributos.push({ ...atributo('contador', 'int'), esEstatico: true, soloLectura: true })
+    p.clases[0].metodos.push({ nombre: 'crear', tipoRetorno: 'void', parametros: [], yaExiste: false, esEstatico: true, esAbstracto: true })
+    let modelo: EstadoModelo = estadoVacio('d')
+    planDeImportacion(revisionDe(p), modelo, nuevoId).comandos.forEach((c, i) => {
+      modelo = aplicarOperacion(modelo, { type: c.type, payload: c.payload, sequenceNumber: i + 1 } as unknown as AppliedOperation)
+    })
+    const cliente = modelo.classes.find((c) => c.name === 'Cliente')!
+    expect(cliente.attributes.find((a) => a.name === 'contador')).toMatchObject({ isStatic: true, readOnly: true })
+    expect(cliente.methods.find((x) => x.name === 'crear')).toMatchObject({ isStatic: true, isAbstract: true })
+  })
+
   it('los metodos se comparan por firma: una sobrecarga entra, la misma firma no (T-05)', () => {
     const p = propuesta()
     const metodo = (nombre: string, tipo: string) =>

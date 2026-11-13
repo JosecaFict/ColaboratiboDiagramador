@@ -290,6 +290,8 @@ function FilaAtributo({ a, habilitada, tipos, onCambiar }: FilaProps) {
             </label>
           </>
         )}
+        {a.esEstatico && <span className="amb-tipo" title="static: se subraya en el diagrama">estático</span>}
+        {a.soloLectura && <span className="amb-tipo" title="readOnly: se muestra {readOnly}">solo lectura</span>}
       </div>
 
       {a.yaExiste && <p className="imp-nota">Ya está en la clase existente.</p>}
@@ -340,6 +342,8 @@ function FilaMetodo({ m, habilitada, onCambiar }: FilaMetodoProps) {
         <input type="checkbox" checked={m.incluir} disabled={!habilitada}
                onChange={(e) => onCambiar({ incluir: e.target.checked })} />
         <code className="imp-metodo-firma">{firma}</code>
+        {m.esEstatico && <span className="amb-tipo" title="static: se subraya en el diagrama">estático</span>}
+        {m.esAbstracto && <span className="amb-tipo" title="abstract: va en cursiva">abstracto</span>}
       </div>
       {m.yaExiste && <p className="imp-nota">Ya está en la clase existente.</p>}
     </li>

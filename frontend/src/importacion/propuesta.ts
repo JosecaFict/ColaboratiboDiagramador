@@ -26,6 +26,10 @@ export interface AtributoPropuesto {
   visibilidad?: string | null
   /** El valor inicial que traia el archivo, tal cual. */
   valorPorDefecto?: string | null
+  /** UML isStatic del atributo (subrayado); sin el campo se entiende false. */
+  esEstatico?: boolean
+  /** UML isReadOnly del atributo ({readOnly}); sin el campo se entiende false. */
+  soloLectura?: boolean
 }
 
 export interface ParametroPropuesto {
@@ -39,6 +43,10 @@ export interface MetodoPropuesto {
   tipoRetorno: string | null
   parametros: ParametroPropuesto[]
   yaExiste: boolean
+  /** UML isStatic del metodo; sin el campo se entiende false. */
+  esEstatico?: boolean
+  /** UML isAbstract del metodo (cursiva); sin el campo se entiende false. */
+  esAbstracto?: boolean
 }
 
 /** Donde estaba la clase en el diagrama del archivo (EA o UML DI), en sus coordenadas. */
@@ -281,6 +289,9 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
           // Solo si el archivo los trae: sin ellos, el backend pone los de siempre.
           ...(a.visibilidad ? { visibility: a.visibilidad } : {}),
           ...(a.valorPorDefecto ? { defaultValue: a.valorPorDefecto } : {}),
+          // Las marcas UML, solo si son verdaderas (como applyOperation: sin ellas, false).
+          ...(a.esEstatico ? { isStatic: true } : {}),
+          ...(a.soloLectura ? { readOnly: true } : {}),
         },
       })
       conteo.atributos++
@@ -313,6 +324,8 @@ export function planDeImportacion(r: Revision, modelo: EstadoModelo, nuevoId: ()
           methodId: nuevoId(), classId: idClase, name: m.nombre.trim(),
           returnType: m.tipoRetorno ?? 'void', params: m.parametros.map((p) => ({ name: p.nombre, type: p.tipo ?? 'string' })),
           ordinal: ordinal++,
+          ...(m.esEstatico ? { isStatic: true } : {}),
+          ...(m.esAbstracto ? { isAbstract: true } : {}),
         },
       })
       conteo.metodos++
