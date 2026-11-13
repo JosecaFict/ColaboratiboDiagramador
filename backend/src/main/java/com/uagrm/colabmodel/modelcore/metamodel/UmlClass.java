@@ -105,4 +105,11 @@ public class UmlClass implements Persistable<UUID> {
 
     @Override
     public int hashCode() { return UmlClass.class.hashCode(); }
+
+    /** Identificador que trae el archivo de origen (por ejemplo el xmi:id de Enterprise Architect). Se fija al crear (D-15). */
+    @Column(name = "external_id", length = 255)
+    private String externalId;
+
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
 }

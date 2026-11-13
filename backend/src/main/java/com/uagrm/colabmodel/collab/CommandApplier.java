@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -160,6 +161,7 @@ public class CommandApplier {
                 validarEstereotipo(command, text(p, "stereotype"));
                 c.setStereotype(text(p, "stereotype"));
                 c.setAbstract(bool(p, "isAbstract", false));
+                c.setExternalId(externalIdValidado(command, p));
                 c.setWeak(bool(p, "weak", false));
                 c.setErKind(enumOrDefault(ErKind.class, text(p, "erKind"), ErKind.STRONG, command));
                 saveClassUnique(c, command);
@@ -215,6 +217,7 @@ public class CommandApplier {
                 a.setPartialKey(bool(p, "partialKey", false));
                 a.setStatic(bool(p, "isStatic", false));
                 a.setReadOnly(bool(p, "readOnly", false));
+                a.setExternalId(externalIdValidado(command, p));
                 String parent = text(p, "parentAttributeId");
                 a.setParentAttributeId(parent == null ? null : UUID.fromString(parent));
                 if (p.has("minValue")) a.setMinValue(decimalOrNull(command, p.get("minValue")));
@@ -226,6 +229,7 @@ public class CommandApplier {
             case UPDATE_ATTRIBUTE -> {
                 UmlAttribute a = attributes.findById(requireUuid(command, "attributeId"))
                         .orElseThrow(() -> notFound(command, "El atributo no existe"));
+                rechazarExternalIdEnEdicion(command, p);
                 if (p.has("name")) a.setName(p.get("name").asText());
                 if (p.has("dataType")) a.setDataType(p.get("dataType").asText());
                 if (p.has("visibility")) a.setVisibility(enumOrThrow(Visibility.class,
@@ -275,6 +279,12 @@ public class CommandApplier {
                 r.setTargetClassId(tgtId);
                 RelationKind tipo = enumOrThrow(RelationKind.class, text(p, "kind"), command, "Tipo de relacion invalido");
                 validarRelacion(command, tipo, findClass(command, srcId), findClass(command, tgtId));
+                Boolean navOrigen = navegabilidad(command, p, "sourceNavigable");
+                Boolean navDestino = navegabilidad(command, p, "targetNavigable");
+                validarNavegabilidad(command, tipo, navOrigen, navDestino);
+                r.setSourceNavigable(navOrigen);
+                r.setTargetNavigable(navDestino);
+                r.setExternalId(externalIdValidado(command, p));
                 r.setKind(tipo);
                 r.setName(text(p, "name"));
                 r.setSourceRole(text(p, "sourceRole"));
@@ -292,12 +302,22 @@ public class CommandApplier {
                 UmlRelationship r = relationships.findById(requireUuid(command, "relationId"))
                         .filter(x -> x.getDeletedAt() == null)
                         .orElseThrow(() -> notFound(command, "La relacion no existe"));
+                rechazarExternalIdEnEdicion(command, p);
+                // Se valida el resultado completo (tipo + navegabilidad) antes de tocar el guardado.
+                RelationKind tipoFinal = p.has("kind")
+                        ? enumOrThrow(RelationKind.class, p.get("kind").asText(), command, "Tipo de relacion invalido")
+                        : r.getKind();
+                Boolean navOrigen = p.has("sourceNavigable") ? navegabilidad(command, p, "sourceNavigable") : r.getSourceNavigable();
+                Boolean navDestino = p.has("targetNavigable") ? navegabilidad(command, p, "targetNavigable") : r.getTargetNavigable();
+                validarNavegabilidad(command, tipoFinal, navOrigen, navDestino);
                 if (p.has("kind")) {
                     RelationKind tipo = enumOrThrow(RelationKind.class, p.get("kind").asText(), command, "Tipo de relacion invalido");
                     validarRelacion(command, tipo, classes.findById(r.getSourceClassId()).orElse(null),
                             classes.findById(r.getTargetClassId()).orElse(null));
                     r.setKind(tipo);
                 }
+                r.setSourceNavigable(navOrigen);
+                r.setTargetNavigable(navDestino);
                 if (p.has("name")) r.setName(p.get("name").isNull() ? null : p.get("name").asText());
                 if (p.has("sourceRole")) r.setSourceRole(p.get("sourceRole").isNull() ? null : p.get("sourceRole").asText());
                 if (p.has("targetRole")) r.setTargetRole(p.get("targetRole").isNull() ? null : p.get("targetRole").asText());
@@ -423,6 +443,7 @@ public class CommandApplier {
                 m.setOrdinal((int) num(p, "ordinal", 0));
                 m.setStatic(bool(p, "isStatic", false));
                 m.setAbstract(bool(p, "isAbstract", false));
+                m.setExternalId(externalIdValidado(command, p));
                 validarMetodo(command, m, findClass(command, classId));
                 rechazarFirmaRepetida(command, m);
                 methods.save(m);
@@ -430,6 +451,7 @@ public class CommandApplier {
             case UPDATE_METHOD -> {
                 UmlMethod m = methods.findById(requireUuid(command, "methodId"))
                         .orElseThrow(() -> notFound(command, "El metodo no existe"));
+                rechazarExternalIdEnEdicion(command, p);
                 // Se arma el resultado en una copia y se valida ANTES de tocar el guardado:
                 // un rechazo no deja el metodo a medio cambiar.
                 UmlMethod c = new UmlMethod();
@@ -581,6 +603,53 @@ public class CommandApplier {
         }
     }
 
+    private static final Set<String> DIRECCIONES = Set.of("in", "out", "inout");
+
+    /** V6: la direccion de un parametro es in, out o inout (sin "return": el retorno va en returnType). Ausente = in. */
+    private String direccionValidada(Command command, JsonNode d) {
+        if (d == null || d.isNull()) return "in";
+        String v = d.isTextual() ? d.asText().trim().toLowerCase(java.util.Locale.ROOT) : null;
+        if (v == null || !DIRECCIONES.contains(v)) {
+            throw invalid(command, "La direccion de un parametro debe ser in, out o inout (llego " + d + ")");
+        }
+        return v;
+    }
+
+    /** V7: la navegabilidad es true, false o null; el campo ausente vale null. */
+    private Boolean navegabilidad(Command command, JsonNode p, String campo) {
+        JsonNode n = p.get(campo);
+        if (n == null || n.isNull()) return null;
+        if (!n.isBoolean()) throw invalid(command, campo + " debe ser true, false o null");
+        return n.asBoolean();
+    }
+
+    /** V7: la generalizacion y la realizacion no tienen navegabilidad en UML. */
+    private void validarNavegabilidad(Command command, RelationKind tipo, Boolean origen, Boolean destino) {
+        if ((tipo == RelationKind.GENERALIZATION || tipo == RelationKind.REALIZATION)
+                && (origen != null || destino != null)) {
+            throw invalid(command, "Una relacion " + tipo + " no tiene navegabilidad: sourceNavigable y"
+                    + " targetNavigable deben ser null.");
+        }
+    }
+
+    /** V8: texto de hasta 255 caracteres; vacio o solo espacios = null. */
+    private String externalIdValidado(Command command, JsonNode p) {
+        JsonNode n = p.get("externalId");
+        if (n == null || n.isNull()) return null;
+        if (!n.isTextual()) throw invalid(command, "externalId debe ser texto");
+        String v = n.asText().trim();
+        if (v.isEmpty()) return null;
+        if (v.length() > 255) throw invalid(command, "externalId no puede pasar de 255 caracteres");
+        return v;
+    }
+
+    /** El identificador externo se fija al crear y no se edita (ADR-014, enmienda 2026-11-13). */
+    private void rechazarExternalIdEnEdicion(Command command, JsonNode p) {
+        if (p.has("externalId")) {
+            throw invalid(command, "externalId se fija al crear y no se puede editar");
+        }
+    }
+
     private String parametrosValidados(Command command, JsonNode params) {
         if (params == null || params.isNull()) return "[]";
         if (!params.isArray()) throw invalid(command, "params debe ser una lista");
@@ -600,6 +669,7 @@ public class CommandApplier {
             var nodo = mapper.createObjectNode();
             nodo.put("name", nombre.trim());
             nodo.put("type", par.path("type").asText("string"));
+            nodo.put("direction", direccionValidada(command, par.get("direction")));
             limpios.add(nodo);
         }
         return limpios.toString();

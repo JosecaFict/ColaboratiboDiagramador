@@ -122,4 +122,24 @@ public class UmlRelationship implements Persistable<UUID> {
 
     @Override
     public int hashCode() { return UmlRelationship.class.hashCode(); }
+
+    /** Identificador que trae el archivo de origen (por ejemplo el xmi:id de Enterprise Architect). Se fija al crear (D-15). */
+    @Column(name = "external_id", length = 255)
+    private String externalId;
+
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+
+    /** UML navegabilidad del extremo origen: null = sin especificar (D-15). */
+    @Column(name = "source_navigable")
+    private Boolean sourceNavigable;
+
+    /** UML navegabilidad del extremo destino: null = sin especificar (D-15). */
+    @Column(name = "target_navigable")
+    private Boolean targetNavigable;
+
+    public Boolean getSourceNavigable() { return sourceNavigable; }
+    public void setSourceNavigable(Boolean v) { this.sourceNavigable = v; }
+    public Boolean getTargetNavigable() { return targetNavigable; }
+    public void setTargetNavigable(Boolean v) { this.targetNavigable = v; }
 }

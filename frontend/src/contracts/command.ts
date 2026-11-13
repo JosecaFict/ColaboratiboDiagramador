@@ -134,6 +134,8 @@ export interface UmlAttribute {
   isStatic?: boolean
   /** UML 2.5.1 isReadOnly: no cambia tras la inicializacion. Ausente = false. */
   readOnly?: boolean
+  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. Ausente o null = ninguno. */
+  externalId?: string | null
   /** Regla 9: limites de un atributo numerico. null = sin limite de ese lado. */
   minValue?: number | null
   maxValue?: number | null

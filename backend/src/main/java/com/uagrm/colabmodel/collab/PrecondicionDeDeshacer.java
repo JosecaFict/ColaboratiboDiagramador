@@ -220,6 +220,7 @@ final class PrecondicionDeDeshacer {
                 n.put("isStatic", m.isStatic());
                 n.put("isAbstract", m.isAbstract());
                 n.set("params", parametrosDe(m.getParams()));
+                n.put("externalId", m.getExternalId());
             }
             case DELETE_RELATION -> volcarRelacion(n, relaciones(command));
             // El lote no tiene estado propio: cada cambio de adentro trae su
@@ -232,7 +233,12 @@ final class PrecondicionDeDeshacer {
     private ArrayNode parametrosDe(String guardados) {
         try {
             JsonNode n = mapper.readTree(guardados == null || guardados.isBlank() ? "[]" : guardados);
-            return n.isArray() ? (ArrayNode) n : mapper.createArrayNode();
+            if (!n.isArray()) return mapper.createArrayNode();
+            // Lo guardado antes de V15 no trae direccion: se lee como "in", igual que el snapshot.
+            for (JsonNode par : n) {
+                if (par instanceof ObjectNode o && !o.hasNonNull("direction")) o.put("direction", "in");
+            }
+            return (ArrayNode) n;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             return mapper.createArrayNode().add("corrupto");
         }
@@ -254,6 +260,9 @@ final class PrecondicionDeDeshacer {
         n.put("identifying", r.isIdentifying());
         n.put("sourceParticipation", texto(r.getSourceParticipation()));
         n.put("targetParticipation", texto(r.getTargetParticipation()));
+        n.put("sourceNavigable", r.getSourceNavigable());
+        n.put("targetNavigable", r.getTargetNavigable());
+        n.put("externalId", r.getExternalId());
     }
 
     /** Ordenados: el cliente manda los suyos ordenados igual, y se comparan en orden. */
@@ -280,6 +289,7 @@ final class PrecondicionDeDeshacer {
         n.put("readOnly", a.isReadOnly());
         n.put("minValue", a.getMinValue());
         n.put("maxValue", a.getMaxValue());
+        n.put("externalId", a.getExternalId());
         return n;
     }
 

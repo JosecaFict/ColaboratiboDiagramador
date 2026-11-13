@@ -147,7 +147,7 @@ final class PlanDeCambios {
             boolean nueva = !actual.clases.containsKey(c.id()) || recrear.contains(c.id());
             if (nueva) {
                 ObjectNode p = p().put("classId", c.id().toString());
-                for (String campo : List.of("name", "stereotype", "isAbstract", "weak", "erKind")) {
+                for (String campo : List.of("name", "stereotype", "isAbstract", "weak", "erKind", "externalId")) {
                     p.set(campo, c.campo(campo));
                 }
                 Foto.Geometria g = deseada.geometria.get(c.id());
@@ -191,7 +191,9 @@ final class PlanDeCambios {
             boolean hay = false;
             for (String campo : Foto.CAMPOS_ATRIBUTO) {
                 // name ya se cambio arriba; clase y padre no cambian si quedo.
-                if (campo.equals("name") || campo.equals("classId") || campo.equals("parentAttributeId")) continue;
+                // externalId se fija al crear y UPDATE_ATTRIBUTE no lo acepta.
+                if (campo.equals("name") || campo.equals("classId") || campo.equals("parentAttributeId")
+                        || campo.equals("externalId")) continue;
                 if (!ahora.campo(campo).equals(d.campo(campo))) {
                     p.set(campo, d.campo(campo));
                     hay = true;
@@ -213,7 +215,8 @@ final class PlanDeCambios {
                 ObjectNode p = p().put("relationId", r.id().toString());
                 boolean hay = false;
                 for (String campo : Foto.CAMPOS_RELACION) {
-                    if (campo.equals("sourceClassId") || campo.equals("targetClassId") || campo.equals("degree")) continue;
+                    if (campo.equals("sourceClassId") || campo.equals("targetClassId") || campo.equals("degree")
+                            || campo.equals("externalId")) continue;
                     if (!ahora.campo(campo).equals(r.campo(campo))) {
                         p.set(campo, r.campo(campo));
                         hay = true;

@@ -70,6 +70,9 @@ class UmlMethod {
   /// La direccion de cada parametro, en orden (rebanada d). Ausente = `in`.
   List<String> get direcciones => [for (final p in params) direccionDeParametro(p)];
 
+  /// Direccion del parametro `i`; fuera de rango = `in`.
+  String direccionDelParametro(int i) => i < 0 || i >= params.length ? 'in' : direccionDeParametro(params[i]);
+
   UmlMethod mezclar(Json cambios) => UmlMethod({...datos, ...cambios});
 }
 
