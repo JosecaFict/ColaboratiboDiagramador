@@ -85,7 +85,7 @@ class EscritorXmiTest {
                 .contains("href=\"http://www.omg.org/spec/UML/20161101/PrimitiveTypes.xmi#String\"")
                 .doesNotContain("name=\"string\"")
                 .as("memberEnd no es derivado en UML 2.5.1: se serializa")
-                .containsPattern("uml:Association\"[^>]*memberEnd=\"r[^\"]+-o r[^\"]+-d\"")
+                .containsPattern("uml:Association\"[^>]*memberEnd=\"r[^\"]+-src r[^\"]+-dst\"")
                 .contains("visibility=\"private\"");
     }
 

@@ -26,7 +26,7 @@
           </ownedParameter>
         </ownedOperation>
       </packagedElement>
-      <packagedElement xmi:type="uml:Association" xmi:id="EAID_F0000000_0000_4000_8000_000000000002" name="hace" visibility="public" memberEnd="EAID_src00000_0000_4000_8000_000000000002 EAID_dst00000_0000_4000_8000_000000000002" navigableOwnedEnd="EAID_dst00000_0000_4000_8000_000000000002">
+      <packagedElement xmi:type="uml:Association" xmi:id="EAID_F0000000_0000_4000_8000_000000000002" name="hace" visibility="public" memberEnd="EAID_src00000_0000_4000_8000_000000000002 EAID_dst00000_0000_4000_8000_000000000002">
         <ownedEnd xmi:type="uml:Property" xmi:id="EAID_src00000_0000_4000_8000_000000000002" type="EAID_C0000000_0000_4000_8000_000000000003" association="EAID_F0000000_0000_4000_8000_000000000002">
           <lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_src00000_0000_4000_8000_000000000002_LO" value="0"/>
           <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_src00000_0000_4000_8000_000000000002_UP" value="*"/>
@@ -36,7 +36,7 @@
           <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_dst00000_0000_4000_8000_000000000002_UP" value="1"/>
         </ownedEnd>
       </packagedElement>
-      <packagedElement xmi:type="uml:Association" xmi:id="EAID_F0000000_0000_4000_8000_000000000003" visibility="public" memberEnd="EAID_src00000_0000_4000_8000_000000000003 EAID_dst00000_0000_4000_8000_000000000003" navigableOwnedEnd="EAID_dst00000_0000_4000_8000_000000000003">
+      <packagedElement xmi:type="uml:Association" xmi:id="EAID_F0000000_0000_4000_8000_000000000003" visibility="public" memberEnd="EAID_src00000_0000_4000_8000_000000000003 EAID_dst00000_0000_4000_8000_000000000003">
         <ownedEnd xmi:type="uml:Property" xmi:id="EAID_src00000_0000_4000_8000_000000000003" type="EAID_C0000000_0000_4000_8000_000000000003" association="EAID_F0000000_0000_4000_8000_000000000003">
           <lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_src00000_0000_4000_8000_000000000003_LO" value="0"/>
           <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_src00000_0000_4000_8000_000000000003_UP" value="*"/>
@@ -132,7 +132,7 @@
           <type multiplicity="0..*" aggregation="none" containment="Unspecified"/>
           <constraints/>
           <modifiers isOrdered="false" changeable="none" isNavigable="false"/>
-          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Non-Navigable;"/>
+          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Unspecified;"/>
           <documentation/>
           <xrefs/>
           <tags/>
@@ -142,14 +142,14 @@
           <role visibility="Public" targetScope="instance"/>
           <type multiplicity="1" aggregation="none" containment="Unspecified"/>
           <constraints/>
-          <modifiers isOrdered="false" changeable="none" isNavigable="true"/>
-          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Navigable;"/>
+          <modifiers isOrdered="false" changeable="none" isNavigable="false"/>
+          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Unspecified;"/>
           <documentation/>
           <xrefs/>
           <tags/>
         </target>
         <model ea_localid="2"/>
-        <properties ea_type="Association" direction="Source -&gt; Destination"/>
+        <properties ea_type="Association" direction="Unspecified"/>
         <modifiers isRoot="false" isLeaf="false"/>
         <parameterSubstitutions/>
         <documentation/>
@@ -167,7 +167,7 @@
           <type multiplicity="0..*" aggregation="composite" containment="Unspecified"/>
           <constraints/>
           <modifiers isOrdered="false" changeable="none" isNavigable="false"/>
-          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Non-Navigable;"/>
+          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Unspecified;"/>
           <documentation/>
           <xrefs/>
           <tags/>
@@ -177,14 +177,14 @@
           <role visibility="Public" targetScope="instance"/>
           <type multiplicity="1" aggregation="none" containment="Unspecified"/>
           <constraints/>
-          <modifiers isOrdered="false" changeable="none" isNavigable="true"/>
-          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Navigable;"/>
+          <modifiers isOrdered="false" changeable="none" isNavigable="false"/>
+          <style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Unspecified;"/>
           <documentation/>
           <xrefs/>
           <tags/>
         </target>
         <model ea_localid="3"/>
-        <properties ea_type="Association" direction="Source -&gt; Destination"/>
+        <properties ea_type="Association" direction="Unspecified"/>
         <modifiers isRoot="false" isLeaf="false"/>
         <parameterSubstitutions/>
         <documentation/>

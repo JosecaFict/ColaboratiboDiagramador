@@ -106,8 +106,8 @@ class EscritorXmiDireccionTest {
     void navigableOwnedEnd_lista_los_extremos_navegables(EscritorXmi.Perfil perfil) {
         Document doc = EscritorXmiInterfazTest.parsear(tanda3().exportar(perfil).xmi());
 
-        // null/null = lo de siempre: solo el destino (el segundo memberEnd).
-        assertThat(navegables(doc, "hace")).containsExactly(miembros(doc, "hace").get(1));
+        // null/null = sin especificar: no se lista ningun extremo.
+        assertThat(navegables(doc, "hace")).isEmpty();
         assertThat(navegables(doc, "contiene")).containsExactlyElementsOf(miembros(doc, "contiene"));
         assertThat(navegables(doc, "factura")).isEmpty();
         // En «emite» el navegable es el ORIGEN (primer memberEnd).
@@ -119,17 +119,21 @@ class EscritorXmiDireccionTest {
     void el_perfil_ea_dice_la_direccion_y_la_navegabilidad_en_el_conector() {
         Document doc = EscritorXmiInterfazTest.parsear(tanda3().exportar(EscritorXmi.Perfil.ENTERPRISE_ARCHITECT).xmi());
 
-        assertThat(conector(doc, "hace")).containsExactly("Source -> Destination", "false", "true");
+        assertThat(conector(doc, "hace")).containsExactly("Unspecified", "false", "false");
+        assertThat(estilos(doc, "hace")).containsExactly("Unspecified", "Unspecified");
+        assertThat(estilos(doc, "contiene")).containsExactly("Navigable", "Navigable");
+        assertThat(estilos(doc, "factura")).containsExactly("Non-Navigable", "Non-Navigable");
+        assertThat(estilos(doc, "emite")).containsExactly("Navigable", "Non-Navigable");
         assertThat(conector(doc, "contiene")).containsExactly("Bi-Directional", "true", "true");
         assertThat(conector(doc, "factura")).containsExactly("Unspecified", "false", "false");
         assertThat(conector(doc, "emite")).containsExactly("Destination -> Source", "true", "false");
     }
 
     @Test
-    void sin_navegabilidad_en_ningun_extremo_no_cambia_lo_que_se_exportaba() {
-        // El golden de `sinNovedades` (null/null) ya lo comprueba byte a byte; aqui, la forma explicita.
+    void un_modelo_sin_navegabilidad_sale_como_sin_especificar() {
+        // Cambio de la ronda 2 (S2): antes un `null` se escribia como «hacia el destino» (dato que el modelo no tenia).
         Document doc = EscritorXmiInterfazTest.parsear(sinNovedades().exportar(EscritorXmi.Perfil.ENTERPRISE_ARCHITECT).xmi());
-        assertThat(conector(doc, "hace")).containsExactly("Source -> Destination", "false", "true");
+        assertThat(conector(doc, "hace")).containsExactly("Unspecified", "false", "false");
     }
 
     // ============================================================== (f) externalId
@@ -223,6 +227,18 @@ class EscritorXmiDireccionTest {
         List<String> r = new ArrayList<>();
         NodeList nodos = doc.getElementsByTagName(etiqueta);
         for (int i = 0; i < nodos.getLength(); i++) r.add(((Element) nodos.item(i)).getAttribute("xmi:idref"));
+        return r;
+    }
+
+    /** El valor de `Navigable=` del estilo de cada extremo (origen, destino) del conector. */
+    private static List<String> estilos(Document doc, String nombre) {
+        Element c = por(doc, "connector", nombre);
+        List<String> r = new ArrayList<>();
+        for (String lado : List.of("source", "target")) {
+            Element e = (Element) c.getElementsByTagName(lado).item(0);
+            String v = ((Element) e.getElementsByTagName("style").item(0)).getAttribute("value");
+            r.add(v.replaceAll(".*Navigable=([A-Za-z-]+);.*", "$1"));
+        }
         return r;
     }
 
