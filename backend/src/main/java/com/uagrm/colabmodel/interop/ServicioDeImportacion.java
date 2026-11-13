@@ -172,7 +172,7 @@ public class ServicioDeImportacion {
         if (relationships != null && !existentes.isEmpty()) {
             for (UmlRelationship r : relationships.findByDiagramIdAndDeletedAtIsNull(diagramId)) {
                 relacionesExistentes.add(huellaDeRelacion(r.getSourceClassId(), r.getTargetClassId(), r.getKind(),
-                        r.getName()));
+                        r.getName(), r.getSourceRole(), r.getTargetRole()));
             }
         }
         Map<String, UUID> idExistentePorClave = new HashMap<>();
@@ -185,7 +185,8 @@ public class ServicioDeImportacion {
             UUID origen = idExistentePorClave.get(r.claveOrigen());
             UUID destino = idExistentePorClave.get(r.claveDestino());
             if (origen != null && destino != null
-                    && relacionesExistentes.contains(huellaDeRelacion(origen, destino, r.tipo(), r.nombre()))) {
+                    && relacionesExistentes.contains(huellaDeRelacion(origen, destino, r.tipo(), r.nombre(),
+                            r.rolOrigen(), r.rolDestino()))) {
                 yaExisten++;
                 continue;
             }
@@ -202,8 +203,14 @@ public class ServicioDeImportacion {
                 List.copyOf(advertencias));
     }
 
-    private static String huellaDeRelacion(UUID origen, UUID destino, Object tipo, String nombre) {
-        return origen + ">" + destino + ":" + tipo + ":"
-                + (nombre == null ? "" : nombre.trim().toLowerCase(Locale.ROOT));
+    /** Clases, tipo, nombre y roles de cada extremo (R1: dos asociaciones que solo difieren en el rol son distintas). */
+    private static String huellaDeRelacion(UUID origen, UUID destino, Object tipo, String nombre,
+                                           String rolOrigen, String rolDestino) {
+        return origen + ">" + destino + ":" + tipo + ":" + normal(nombre) + ":" + normal(rolOrigen) + ":"
+                + normal(rolDestino);
+    }
+
+    private static String normal(String texto) {
+        return texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
     }
 }

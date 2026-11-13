@@ -124,4 +124,43 @@ class ReimportacionSinDuplicarRelacionesTest {
                 List.of(relacion(diagrama, cliente, pedido, RelationKind.ASSOCIATION, "realiza")));
         assertThat(p.relaciones()).singleElement().satisfies(r -> assertThat(r.nombre()).isEqualTo("contiene"));
     }
+
+    @Test
+    void dos_asociaciones_entre_las_mismas_clases_que_solo_difieren_en_el_rol_no_se_pierden() {
+        String vuelos = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <xmi:XMI xmi:version="2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1">
+                  <uml:Model xmi:type="uml:Model" name="M">
+                    <packagedElement xmi:type="uml:Class" xmi:id="V" name="Vuelo"/>
+                    <packagedElement xmi:type="uml:Class" xmi:id="P" name="Aeropuerto"/>
+                    <packagedElement xmi:type="uml:Association" xmi:id="R1">
+                      <memberEnd xmi:idref="R1a"/><memberEnd xmi:idref="R1b"/>
+                      <ownedEnd xmi:type="uml:Property" xmi:id="R1a" type="V" association="R1"/>
+                      <ownedEnd xmi:type="uml:Property" xmi:id="R1b" name="origen" type="P" association="R1"/>
+                    </packagedElement>
+                    <packagedElement xmi:type="uml:Association" xmi:id="R2">
+                      <memberEnd xmi:idref="R2a"/><memberEnd xmi:idref="R2b"/>
+                      <ownedEnd xmi:type="uml:Property" xmi:id="R2a" type="V" association="R2"/>
+                      <ownedEnd xmi:type="uml:Property" xmi:id="R2b" name="destino" type="P" association="R2"/>
+                    </packagedElement>
+                  </uml:Model>
+                </xmi:XMI>
+                """;
+        UmlClass vuelo = clase(diagrama, "Vuelo");
+        UmlClass aeropuerto = clase(diagrama, "Aeropuerto");
+        UmlRelationship yaEsta = relacion(diagrama, vuelo, aeropuerto, RelationKind.ASSOCIATION, null);
+        yaEsta.setTargetRole("origen");
+        UmlClassRepository classes = mock(UmlClassRepository.class);
+        when(classes.findByDiagramIdAndDeletedAtIsNullOrderByNameAsc(diagrama)).thenReturn(List.of(vuelo, aeropuerto));
+        UmlRelationshipRepository rels = mock(UmlRelationshipRepository.class);
+        when(rels.findByDiagramIdAndDeletedAtIsNull(diagrama)).thenReturn(List.of(yaEsta));
+        PropuestaDeImportacion p = new ServicioDeImportacion(List.of(new LectorXmi()), classes,
+                mock(UmlAttributeRepository.class), mock(UmlMethodRepository.class), rels)
+                .proponer(diagrama, "vuelos.xmi", vuelos.getBytes(StandardCharsets.UTF_8));
+        // La de rol `origen` ya esta; la de rol `destino` es otra y entra.
+        assertThat(p.relaciones()).singleElement().satisfies(r -> {
+            assertThat(r.rolDestino()).isEqualTo("destino");
+        });
+        assertThat(p.advertencias()).anyMatch(a -> a.contains("1 relacion ya existe"));
+    }
 }
