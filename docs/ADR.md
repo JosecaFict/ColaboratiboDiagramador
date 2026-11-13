@@ -100,6 +100,39 @@ nuevo que supersede al anterior.
 - Validaciones nuevas, todas con rechazo `INVALID`: V1 una realización va de una clase a una interfaz; V5 una clase no es interfaz y enumeración (o valor embebido) a la vez; V9 una interfaz solo extiende a otra interfaz; V2 un método no es estático y abstracto a la vez; V3 un método abstracto vive en una clase abstracta o en una interfaz; V4 una clase con métodos abstractos no deja de ser abstracta. El resto (V6–V8, V10) llega con su rebanada.
 - La IA no expone `REALIZATION` ni `UPDATE_METHOD`: su esquema de herramientas se mantiene en los cinco tipos de relación de antes.
 
+**Enmienda 2026-11-13 (D-15, rebanadas d, e y f · contrato) · Juan (M-UML-01):** cierra los campos que faltaban. No agrega ningún `CommandType` (el catálogo sigue en 18), así que no cambia ningún `switch` exhaustivo. Todo es aditivo y opcional.
+
+| Campo | Dónde vive | Forma | Por defecto al leer | Dónde se guarda |
+|---|---|---|---|---|
+| `direction` (d) | cada elemento de `params` de un método | `"in"` \| `"out"` \| `"inout"` | `"in"` | dentro del JSONB `params`, sin columna |
+| `sourceNavigable`, `targetNavigable` (e) | relación | `true` \| `false` \| `null` | `null` (sin especificar) | columnas `source_navigable`, `target_navigable` (`BOOLEAN NULL`) |
+| `externalId` (f) | clase, atributo, método y relación | texto de 1 a 255 caracteres, o `null` | `null` | columna `external_id VARCHAR(255) NULL` en `uml_class`, `uml_attribute`, `uml_method` y `uml_relationship` |
+
+**Migración `V15__direccion_navegabilidad_e_identificador_externo.sql`** (V14 es del chat con imágenes). Solo `ALTER TABLE ... ADD COLUMN` de las cinco columnas nulables, sin `DEFAULT` ni `CHECK` de datos y sin índice: las filas existentes quedan en `NULL`, que es el valor por defecto. `direction` no necesita migración.
+
+**`direction` va en el JSON `params`, no en una columna.** Es una propiedad de cada parámetro, que ya viaja como lista JSONB con `name` y `type`; una columna obligaría a una tabla nueva de parámetros (identidad, orden, borrado) sin que nada la consulte. Los datos viejos no traen la clave y se leen como `in`. Al escribir, `parametrosValidados` pone `direction` en minúsculas y siempre presente (canónico); al leer (snapshot, foto, DTO) la ausencia es `in`.
+
+**Cómo viaja cada campo**
+- *Comandos.* `ADD_METHOD` y `UPDATE_METHOD`: `params[].direction`. `CREATE_RELATION`: `sourceNavigable`, `targetNavigable`, `externalId`. `UPDATE_RELATION`: los dos de navegabilidad; la clave ausente no cambia nada y la clave presente con `null` vuelve a «sin especificar». `CREATE_CLASS`, `ADD_ATTRIBUTE`, `ADD_METHOD`: `externalId`.
+- *`externalId` se fija al crear y no se edita.* `UPDATE_ATTRIBUTE`, `UPDATE_METHOD` y `UPDATE_RELATION` lo rechazan con `INVALID` si lo traen; no existe `UPDATE_CLASS` (D-15 lo descartó). Razón: es la identidad que trae el archivo de Enterprise Architect y cambiarla en caliente rompería la correspondencia en una reimportación. Qué hacer con un elemento ya existente al reimportar (E02) sigue sin decidir; si se decide asignar el id a lo existente, será un cambio de contrato aparte. Sin índice único por la misma razón.
+- *Deshacer.* `PrecondicionDeDeshacer` vuelca `externalId` en `REMOVE_*` y `DELETE_RELATION` (para que el comando inverso lo conserve), la navegabilidad en `UPDATE_RELATION` y `DELETE_RELATION`, y `direction` dentro de `params` en `UPDATE_METHOD` y `REMOVE_METHOD`. Si otro cambió la navegabilidad o los parámetros después, el deshacer es `STALE`.
+- *Bloqueos.* Sin cambios: los comandos ya existentes siguen tomando el lease de la misma entidad.
+- *Snapshot.* `DiagramSnapshot.Parametro(name, type, direction)`; `Relacion` con `sourceNavigable`, `targetNavigable` y `externalId`; `Clase`, `Atributo` y `Metodo` con `externalId`. Los nulos viajan como `null`; `direction` siempre viaja.
+- *Versiones.* `Foto` compara los tres grupos. `Foto.normalizar` reconstruye `params` con `direction` (ausente = `in`) y da `null` a navegabilidad y `externalId` ausentes, de modo que una versión guardada antes de V15 no dé diferencias falsas contra el modelo vivo. Restaurar quita y vuelve a agregar el método (conserva `direction`); la relación y los miembros se recrean con su `externalId`.
+- *Importación.* `ParametroLeido(nombre, tipo, direccion)` (constructor de 2 argumentos = `in`); `RelacionLeida` y `RelacionPropuesta` suman `navegableOrigen` y `navegableDestino` (`Boolean`, `null` = sin especificar) e `idExterno`; `ClaseLeida`/`ClasePropuesta`, `AtributoLeido`/`AtributoPropuesto` y `MetodoLeido`/`MetodoPropuesto` suman `idExterno`. Todos conservan el constructor anterior para que el código de los lectores y escritores compile sin cambios.
+
+**Reglas nuevas, todas con rechazo `INVALID`**
+- **V6** `direction` ∈ {`in`, `out`, `inout`}, sin distinguir mayúsculas. `return` no existe: el retorno sigue en `returnType` (decisión del usuario, 2026-11-10). Un valor que no sea texto también se rechaza.
+- **V7** `sourceNavigable` y `targetNavigable` solo admiten `true`, `false` o `null` (un texto o un número se rechaza). En `GENERALIZATION` y `REALIZATION` deben ser `null`: UML no define navegabilidad para ellas. Se revalida al cambiar el `kind` con `UPDATE_RELATION` (pasar a generalización una relación con navegabilidad puesta se rechaza). Ambos extremos en `false` es válido (UML lo permite).
+- **V8** `externalId` vacío o solo espacios se guarda como `null`; con más de 255 caracteres (ya recortado) o que no sea texto se rechaza.
+- **V10** `isStatic` y `readOnly` del atributo siguen independientes de `derived` y de todo lo demás: no se agrega ninguna regla cruzada (queda registrado como decisión, no como olvido).
+
+**Tipos.** TypeScript: `UmlParametro.direction?: 'in' | 'out' | 'inout'` (ausente = `in`), `UmlRelationship.sourceNavigable?` y `targetNavigable?: boolean | null`, `externalId?: string | null` en `UmlClass`, `UmlAttribute`, `UmlMethod` y `UmlRelationship`, y un helper `direccionDe(p)` para el valor por defecto. Dart: los mismos campos en `visor/modelo.dart`, nulos cuando no vienen, sin cambiar `CommandType`. `applyOperation.ts` y `aplicar_operacion.dart` siguen siendo de Pedro: copian campo por campo y descartarían los campos nuevos hasta que los adopte (la lista con valores por defecto queda en la ficha de Juan).
+
+**IA.** No recibe nada nuevo: `EsquemaDeComandos` no expone `externalId`, navegabilidad ni `direction`; los parámetros que ve el modelo siguen siendo `{name, type}`, así que lo que la IA propone queda con `direction` `in` y navegabilidad `null`. Tampoco puede reescribir los parámetros de un método existente (`UPDATE_METHOD` no se le expone), de modo que no pierde la `direction` ya puesta. Si un comando de la IA trajera uno de estos campos, pasa por las mismas reglas V6 a V8.
+
+**Fuera de este contrato:** dibujar la navegabilidad y la dirección en los editores (Pedro), leerlas y escribirlas en XMI (Rodolfo y Steven) y la política de reimportación por `externalId` (E02).
+
 ---
 **ADR-015 · Chen editable ahora; Crow's Foot vía `NotationRenderer`** — *Aceptada*
 **Decisión:** interfaz de renderizador por notación con implementaciones intercambiables. Toggle "colapsar atributos" como válvula de escala.
