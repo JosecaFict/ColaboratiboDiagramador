@@ -64,7 +64,7 @@ class EscritorXmiInterfazTest {
         return a;
     }
 
-    private static UmlMethod metodo(int n, UUID clase, String nombre, String retorno, String params) {
+    static UmlMethod metodo(int n, UUID clase, String nombre, String retorno, String params) {
         UmlMethod m = new UmlMethod();
         m.setId(UUID.fromString(String.format("e0000000-0000-4000-8000-%012d", n)));
         m.setClassId(clase);
@@ -75,7 +75,7 @@ class EscritorXmiInterfazTest {
         return m;
     }
 
-    private static UmlRelationship relacion(int n, UUID origen, UUID destino, RelationKind tipo, String nombre) {
+    static UmlRelationship relacion(int n, UUID origen, UUID destino, RelationKind tipo, String nombre) {
         UmlRelationship r = new UmlRelationship();
         r.setId(UUID.fromString(String.format("f0000000-0000-4000-8000-%012d", n)));
         r.setDiagramId(DIAGRAMA);
