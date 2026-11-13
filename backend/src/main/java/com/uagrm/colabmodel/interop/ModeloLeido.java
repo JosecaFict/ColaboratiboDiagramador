@@ -31,8 +31,14 @@ public record ModeloLeido(String formato, List<ClaseLeida> clases, List<Relacion
      */
     public record Posicion(double x, double y, double ancho, double alto) { }
 
+    /** `idExterno`: el identificador del archivo (por ejemplo el xmi:id de EA), o null (D-15, rebanada f). */
     public record ClaseLeida(String clave, String nombre, String estereotipo, boolean abstracta,
-                             List<AtributoLeido> atributos, List<MetodoLeido> metodos) { }
+                             List<AtributoLeido> atributos, List<MetodoLeido> metodos, String idExterno) {
+        public ClaseLeida(String clave, String nombre, String estereotipo, boolean abstracta,
+                          List<AtributoLeido> atributos, List<MetodoLeido> metodos) {
+            this(clave, nombre, estereotipo, abstracta, atributos, metodos, null);
+        }
+    }
 
     /**
      * @param tipoLeido       como venia escrito en el archivo (`varchar(50)`, `real`), o null
@@ -43,7 +49,16 @@ public record ModeloLeido(String formato, List<ClaseLeida> clases, List<Relacion
      */
     public record AtributoLeido(String nombre, String tipoLeido, boolean pk, boolean requerido, boolean unico,
                                 boolean multivaluado, boolean derivado, boolean claveParcial,
-                                String visibilidad, String valorPorDefecto, boolean esEstatico, boolean soloLectura) {
+                                String visibilidad, String valorPorDefecto, boolean esEstatico, boolean soloLectura,
+                                String idExterno) {
+        /** Con las marcas UML pero sin identificador externo (rebanada f: null). */
+        public AtributoLeido(String nombre, String tipoLeido, boolean pk, boolean requerido, boolean unico,
+                             boolean multivaluado, boolean derivado, boolean claveParcial,
+                             String visibilidad, String valorPorDefecto, boolean esEstatico, boolean soloLectura) {
+            this(nombre, tipoLeido, pk, requerido, unico, multivaluado, derivado, claveParcial,
+                    visibilidad, valorPorDefecto, esEstatico, soloLectura, null);
+        }
+
         /** Con visibilidad y valor por defecto pero sin las marcas UML isStatic e isReadOnly (rebanada c). */
         public AtributoLeido(String nombre, String tipoLeido, boolean pk, boolean requerido, boolean unico,
                              boolean multivaluado, boolean derivado, boolean claveParcial,
@@ -70,15 +85,32 @@ public record ModeloLeido(String formato, List<ClaseLeida> clases, List<Relacion
      * archivo no la dice (el servidor aplica PUBLIC). `esEstatico` y `esAbstracto` son UML isStatic e isAbstract.
      */
     public record MetodoLeido(String nombre, String tipoRetorno, List<ParametroLeido> parametros,
-                              String visibilidad, boolean esEstatico, boolean esAbstracto) {
+                              String visibilidad, boolean esEstatico, boolean esAbstracto, String idExterno) {
+        public MetodoLeido(String nombre, String tipoRetorno, List<ParametroLeido> parametros,
+                           String visibilidad, boolean esEstatico, boolean esAbstracto) {
+            this(nombre, tipoRetorno, parametros, visibilidad, esEstatico, esAbstracto, null);
+        }
+
         public MetodoLeido(String nombre, String tipoRetorno, List<ParametroLeido> parametros) {
             this(nombre, tipoRetorno, parametros, null, false, false);
         }
     }
 
-    public record ParametroLeido(String nombre, String tipo) { }
+    /** `direccion` es in, out o inout; null o ausente se lee como in (D-15, rebanada d). */
+    public record ParametroLeido(String nombre, String tipo, String direccion) {
+        public ParametroLeido(String nombre, String tipo) { this(nombre, tipo, "in"); }
+    }
 
     public record RelacionLeida(String claveOrigen, String claveDestino, RelationKind tipo, String nombre,
                                 String multiplicidadOrigen, String multiplicidadDestino,
-                                String rolOrigen, String rolDestino, boolean identificadora) { }
+                                String rolOrigen, String rolDestino, boolean identificadora,
+                                Boolean navegableOrigen, Boolean navegableDestino, String idExterno) {
+        /** Sin navegabilidad ni identificador externo: null = sin especificar (rebanadas e y f). */
+        public RelacionLeida(String claveOrigen, String claveDestino, RelationKind tipo, String nombre,
+                             String multiplicidadOrigen, String multiplicidadDestino,
+                             String rolOrigen, String rolDestino, boolean identificadora) {
+            this(claveOrigen, claveDestino, tipo, nombre, multiplicidadOrigen, multiplicidadDestino,
+                    rolOrigen, rolDestino, identificadora, null, null, null);
+        }
+    }
 }

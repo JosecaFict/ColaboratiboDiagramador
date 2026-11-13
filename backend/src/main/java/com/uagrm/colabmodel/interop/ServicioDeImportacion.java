@@ -134,17 +134,17 @@ public class ServicioDeImportacion {
                 atributos.add(new PropuestaDeImportacion.AtributoPropuesto(a.nombre(), a.tipoLeido(), s.dataType(),
                         a.pk(), a.requerido(), a.unico(), a.multivaluado(), a.derivado(), a.claveParcial(),
                         yaTiene.contains(a.nombre().toLowerCase(Locale.ROOT)), s, a.visibilidad(),
-                        a.valorPorDefecto()));
+                        a.valorPorDefecto(), a.esEstatico(), a.soloLectura(), a.idExterno()));
             }
             List<PropuestaDeImportacion.MetodoPropuesto> metodosPropuestos = new ArrayList<>();
             for (ModeloLeido.MetodoLeido m : c.metodos()) {
                 metodosPropuestos.add(new PropuestaDeImportacion.MetodoPropuesto(m.nombre(), m.tipoRetorno(),
                         m.parametros(), yaTieneMetodo.contains(firma(m)), m.visibilidad(), m.esEstatico(),
-                        m.esAbstracto()));
+                        m.esAbstracto(), m.idExterno()));
             }
             clases.add(new PropuestaDeImportacion.ClasePropuesta(c.clave(), figura.getId(), c.nombre(),
                     c.estereotipo(), c.abstracta(), existe ? figura.getId() : null, List.copyOf(atributos),
-                    List.copyOf(metodosPropuestos), leido.posiciones().get(c.clave())));
+                    List.copyOf(metodosPropuestos), leido.posiciones().get(c.clave()), c.idExterno()));
         }
 
         long repetidas = clases.stream().filter(c -> c.idExistente() != null).count();
@@ -156,7 +156,7 @@ public class ServicioDeImportacion {
         List<PropuestaDeImportacion.RelacionPropuesta> relaciones = leido.relaciones().stream()
                 .map(r -> new PropuestaDeImportacion.RelacionPropuesta(r.claveOrigen(), r.claveDestino(), r.tipo(),
                         r.nombre(), r.multiplicidadOrigen(), r.multiplicidadDestino(), r.rolOrigen(), r.rolDestino(),
-                        r.identificadora()))
+                        r.identificadora(), r.navegableOrigen(), r.navegableDestino(), r.idExterno()))
                 .toList();
 
         return new PropuestaDeImportacion(leido.formato(), fuente, List.copyOf(clases), relaciones,
