@@ -44,8 +44,17 @@ public record DiagramSnapshot(
             InheritanceStrategy inheritanceStrategy,
             List<Atributo> attributes,
             /** Regla 6: viajan al cliente y al Service generado, nunca al DDL. */
-            List<Metodo> methods
-    ) {}
+            List<Metodo> methods,
+            /** Identificador del archivo de origen (D-15, rebanada f); null si no vino de uno. */
+            String externalId
+    ) {
+        public Clase(UUID id, UUID diagramId, String name, String stereotype, boolean isAbstract, boolean weak,
+                     ErKind erKind, InheritanceStrategy inheritanceStrategy, List<Atributo> attributes,
+                     List<Metodo> methods) {
+            this(id, diagramId, name, stereotype, isAbstract, weak, erKind, inheritanceStrategy, attributes,
+                    methods, null);
+        }
+    }
 
     public record Metodo(
             UUID id,
@@ -56,10 +65,19 @@ public record DiagramSnapshot(
             Visibility visibility,
             int ordinal,
             boolean isStatic,
-            boolean isAbstract
-    ) {}
+            boolean isAbstract,
+            String externalId
+    ) {
+        public Metodo(UUID id, UUID classId, String name, String returnType, List<Parametro> params,
+                      Visibility visibility, int ordinal, boolean isStatic, boolean isAbstract) {
+            this(id, classId, name, returnType, params, visibility, ordinal, isStatic, isAbstract, null);
+        }
+    }
 
-    public record Parametro(String name, String type) {}
+    /** `direction` es in, out o inout; lo guardado antes de V15 no la trae y se lee como in (D-15, rebanada d). */
+    public record Parametro(String name, String type, String direction) {
+        public Parametro(String name, String type) { this(name, type, "in"); }
+    }
 
     public record Atributo(
             UUID id,
@@ -82,8 +100,19 @@ public record DiagramSnapshot(
             java.math.BigDecimal minValue,
             java.math.BigDecimal maxValue,
             boolean isStatic,
-            boolean readOnly
-    ) {}
+            boolean readOnly,
+            String externalId
+    ) {
+        public Atributo(UUID id, UUID classId, String name, String dataType, Visibility visibility, Integer length,
+                        boolean pk, boolean required, boolean unique, int ordinal, boolean multivalued,
+                        boolean derived, boolean partialKey, UUID parentAttributeId, String defaultValue,
+                        java.math.BigDecimal minValue, java.math.BigDecimal maxValue, boolean isStatic,
+                        boolean readOnly) {
+            this(id, classId, name, dataType, visibility, length, pk, required, unique, ordinal, multivalued,
+                    derived, partialKey, parentAttributeId, defaultValue, minValue, maxValue, isStatic, readOnly,
+                    null);
+        }
+    }
 
     public record Relacion(
             UUID id,
@@ -99,8 +128,21 @@ public record DiagramSnapshot(
             boolean identifying,
             Participation sourceParticipation,
             Participation targetParticipation,
-            int degree
-    ) {}
+            int degree,
+            /** UML navegabilidad: true, false o null (sin especificar). D-15, rebanada e. */
+            Boolean sourceNavigable,
+            Boolean targetNavigable,
+            String externalId
+    ) {
+        public Relacion(UUID id, UUID diagramId, UUID sourceClassId, UUID targetClassId, RelationKind kind,
+                        String name, String sourceRole, String targetRole, String sourceMultiplicity,
+                        String targetMultiplicity, boolean identifying, Participation sourceParticipation,
+                        Participation targetParticipation, int degree) {
+            this(id, diagramId, sourceClassId, targetClassId, kind, name, sourceRole, targetRole,
+                    sourceMultiplicity, targetMultiplicity, identifying, sourceParticipation,
+                    targetParticipation, degree, null, null, null);
+        }
+    }
 
     /** Solo entidades y relaciones. Los atributos se calculan en el cliente (ADR-006). */
     public record Layout(

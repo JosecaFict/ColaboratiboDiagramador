@@ -474,13 +474,15 @@ public class DiagramSnapshotService {
     private static DiagramSnapshot.Clase aDto(UmlClass c, List<DiagramSnapshot.Atributo> atributos,
                                               List<DiagramSnapshot.Metodo> metodos) {
         return new DiagramSnapshot.Clase(c.getId(), c.getDiagramId(), c.getName(), c.getStereotype(),
-                c.isAbstract(), c.isWeak(), c.getErKind(), c.getInheritanceStrategy(), atributos, metodos);
+                c.isAbstract(), c.isWeak(), c.getErKind(), c.getInheritanceStrategy(), atributos, metodos,
+                c.getExternalId());
     }
 
     /** Los parametros viajan tipados, igual que los quiebres: el cliente no parsea JSON crudo. */
     private DiagramSnapshot.Metodo aDto(UmlMethod m) {
         return new DiagramSnapshot.Metodo(m.getId(), m.getClassId(), m.getName(), m.getReturnType(),
-                parametrosDe(m.getParams()), m.getVisibility(), m.getOrdinal(), m.isStatic(), m.isAbstract());
+                parametrosDe(m.getParams()), m.getVisibility(), m.getOrdinal(), m.isStatic(), m.isAbstract(),
+                m.getExternalId());
     }
 
     private List<DiagramSnapshot.Parametro> parametrosDe(String json) {
@@ -489,7 +491,8 @@ public class DiagramSnapshotService {
             List<DiagramSnapshot.Parametro> params = new ArrayList<>();
             for (JsonNode p : mapper.readTree(json)) {
                 params.add(new DiagramSnapshot.Parametro(
-                        p.path("name").asText(""), p.path("type").asText("string")));
+                        p.path("name").asText(""), p.path("type").asText("string"),
+                        p.path("direction").asText("in")));
             }
             return params;
         } catch (JsonProcessingException e) {
@@ -502,14 +505,16 @@ public class DiagramSnapshotService {
         return new DiagramSnapshot.Atributo(a.getId(), a.getClassId(), a.getName(), a.getDataType(),
                 a.getVisibility(), a.getLength(), a.isPk(), a.isRequired(), a.isUnique(), a.getOrdinal(),
                 a.isMultivalued(), a.isDerived(), a.isPartialKey(), a.getParentAttributeId(),
-                a.getDefaultValue(), a.getMinValue(), a.getMaxValue(), a.isStatic(), a.isReadOnly());
+                a.getDefaultValue(), a.getMinValue(), a.getMaxValue(), a.isStatic(), a.isReadOnly(),
+                a.getExternalId());
     }
 
     private static DiagramSnapshot.Relacion aDto(UmlRelationship r) {
         return new DiagramSnapshot.Relacion(r.getId(), r.getDiagramId(), r.getSourceClassId(),
                 r.getTargetClassId(), r.getKind(), r.getName(), r.getSourceRole(), r.getTargetRole(),
                 r.getSourceMultiplicity(), r.getTargetMultiplicity(), r.isIdentifying(),
-                r.getSourceParticipation(), r.getTargetParticipation(), r.getDegree());
+                r.getSourceParticipation(), r.getTargetParticipation(), r.getDegree(),
+                r.getSourceNavigable(), r.getTargetNavigable(), r.getExternalId());
     }
 
     private DiagramSnapshot.Layout aDto(DiagramLayout l) {
