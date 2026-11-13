@@ -51,6 +51,7 @@ EstadoModelo aplicarOperacion(EstadoModelo estado, OperacionAplicada op) {
           weak: p['weak'] ?? false,
           erKind: (p['erKind'] ?? 'STRONG') as String,
           inheritanceStrategy: 'JOINED',
+          externalId: externalIdDe(p),
         );
         final l = ElementLayout(
           elementId: classId,
@@ -106,6 +107,7 @@ EstadoModelo aplicarOperacion(EstadoModelo estado, OperacionAplicada op) {
           'maxValue': p['maxValue'],
           if (p['isStatic'] == true) 'isStatic': true,
           if (p['readOnly'] == true) 'readOnly': true,
+          if (externalIdDe(p) != null) 'externalId': externalIdDe(p),
         });
         return _conClase(estado, p['classId'] as String, (c) => c.copiar(attributes: [...c.attributes, a]));
       }
@@ -143,6 +145,7 @@ EstadoModelo aplicarOperacion(EstadoModelo estado, OperacionAplicada op) {
           'ordinal': p['ordinal'] ?? 0,
           if (p['isStatic'] == true) 'isStatic': true,
           if (p['isAbstract'] == true) 'isAbstract': true,
+          if (externalIdDe(p) != null) 'externalId': externalIdDe(p),
         });
         return _conClase(estado, p['classId'] as String, (c) => c.copiar(methods: [...c.methods, m]));
       }
@@ -189,6 +192,10 @@ EstadoModelo aplicarOperacion(EstadoModelo estado, OperacionAplicada op) {
           'sourceParticipation': p['sourceParticipation'],
           'targetParticipation': p['targetParticipation'],
           'degree': p['degree'] ?? 2,
+          // Rebanadas e y f: solo si vinieron (null = sin especificar, igual que ausente).
+          if (p['sourceNavigable'] is bool) 'sourceNavigable': p['sourceNavigable'],
+          if (p['targetNavigable'] is bool) 'targetNavigable': p['targetNavigable'],
+          if (externalIdDe(p) != null) 'externalId': externalIdDe(p),
         });
         return estado.copiar(relationships: [...estado.relationships, r]);
       }

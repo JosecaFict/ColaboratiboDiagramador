@@ -101,6 +101,10 @@ class CambiosRelacion {
   final String? rolOrigen;
   final String? rolDestino;
 
+  /// Navegabilidad de cada extremo (rebanada e). null = no cambia.
+  final Navegabilidad? navegabilidadOrigen;
+  final Navegabilidad? navegabilidadDestino;
+
   const CambiosRelacion({
     this.tipo,
     this.nombre,
@@ -108,7 +112,23 @@ class CambiosRelacion {
     this.multiplicidadDestino,
     this.rolOrigen,
     this.rolDestino,
+    this.navegabilidadOrigen,
+    this.navegabilidadDestino,
   });
+}
+
+/// UML 2.5.1, 11.5.4: lo que dice una relacion de cada extremo. Viaja como `true`, `false` o
+/// `null` (ADR-014, rebanada e); `sinEspecificar` vuelve el extremo a `null`.
+enum Navegabilidad {
+  sinEspecificar(null, 'Sin especificar'),
+  navegable(true, 'Navegable'),
+  noNavegable(false, 'No navegable');
+
+  const Navegabilidad(this.valor, this.etiqueta);
+  final bool? valor;
+  final String etiqueta;
+
+  static Navegabilidad desde(bool? v) => v == null ? sinEspecificar : (v ? navegable : noNavegable);
 }
 
 /// Un rechazo del servidor (o del propio editor) listo para mostrar.
@@ -173,7 +193,9 @@ abstract class EditorDeDiagrama implements Listenable {
   void quitarMetodo(String methodId);
 
   /// UPDATE_METHOD (D-15): UML isStatic e isAbstract. Los null no se envian.
-  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto});
+  /// [direcciones] (rebanada d): `in`, `out` o `inout` de cada parametro, en orden; se manda la
+  /// lista de parametros entera, que es lo que reemplaza el servidor.
+  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto, List<String>? direcciones});
 
   String? crearRelacion(String origenId, String destinoId, TipoRelacion tipo);
   void actualizarRelacion(String relationId, CambiosRelacion cambios);

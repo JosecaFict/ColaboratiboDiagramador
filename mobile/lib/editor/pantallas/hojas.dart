@@ -346,6 +346,7 @@ class HojaDeClase extends StatelessWidget {
           ],
         ),
         Text(nombreDeTipo(tipoDeClase(clase)), style: Theme.of(context).textTheme.bodySmall),
+        _IdExterno(clase.externalId),
         const SizedBox(height: 12),
         _Titulo(_esEnum ? 'Literales' : 'Atributos'),
         if (clase.attributes.isEmpty)
@@ -385,14 +386,21 @@ class HojaDeClase extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: Text('${m.name}(): ${m.returnType}'),
-              subtitle: m.isStatic || m.isAbstract
-                  ? Text([if (m.isStatic) 'estático', if (m.isAbstract) 'abstracto'].join(' · '))
+              subtitle: m.isStatic || m.isAbstract || m.externalId != null
+                  ? Text([
+                      if (m.isStatic) 'estático',
+                      if (m.isAbstract) 'abstracto',
+                      if (m.externalId != null) 'id externo: ${m.externalId}',
+                    ].join(' · '))
                   : null,
               onTap: !editable
                   ? null
                   : () async {
                       final r = await _editarMetodo(context, m);
-                      if (r != null) editor.actualizarMetodo(m.id, estatico: r.estatico, abstracto: r.abstracto);
+                      if (r != null) {
+                        editor.actualizarMetodo(m.id,
+                            estatico: r.estatico, abstracto: r.abstracto, direcciones: r.direcciones);
+                      }
                     },
               trailing: IconButton(
                 tooltip: 'Quitar',
@@ -544,7 +552,7 @@ class _DialogoAtributoState extends State<_DialogoAtributo> {
 }
 
 /// Lo que cambio en un metodo (D-15): null = sin cambio.
-typedef CambiosDeMetodo = ({bool? estatico, bool? abstracto});
+typedef CambiosDeMetodo = ({bool? estatico, bool? abstracto, List<String>? direcciones});
 
 /// Dialogo de un metodo: UML isStatic e isAbstract. Devuelve SOLO lo que cambio, o null.
 Future<CambiosDeMetodo?> _editarMetodo(BuildContext context, UmlMethod m) {
@@ -561,6 +569,7 @@ class _DialogoMetodo extends StatefulWidget {
 class _DialogoMetodoState extends State<_DialogoMetodo> {
   late bool _estatico = widget.metodo.isStatic;
   late bool _abstracto = widget.metodo.isAbstract;
+  late List<String> _direcciones = widget.metodo.direcciones;
 
   @override
   Widget build(BuildContext context) {
@@ -574,6 +583,25 @@ class _DialogoMetodoState extends State<_DialogoMetodo> {
               title: const Text('Estático'), value: _estatico, onChanged: (v) => setState(() => _estatico = v)),
           SwitchListTile(
               title: const Text('Abstracto'), value: _abstracto, onChanged: (v) => setState(() => _abstracto = v)),
+          // UML 2.5.1: la direccion de cada parametro (rebanada d). `return` no existe: va en el retorno.
+          for (var i = 0; i < m.params.length; i++)
+            Row(
+              children: [
+                Expanded(child: Text('${(m.params[i] as Map)['name']}: ${(m.params[i] as Map)['type']}')),
+                DropdownButton<String>(
+                  key: Key('direccion-$i'),
+                  value: _direcciones[i],
+                  onChanged: (v) => setState(() => _direcciones = [
+                        for (var j = 0; j < _direcciones.length; j++) j == i ? v! : _direcciones[j],
+                      ]),
+                  items: const [
+                    DropdownMenuItem(value: 'in', child: Text('in')),
+                    DropdownMenuItem(value: 'out', child: Text('out')),
+                    DropdownMenuItem(value: 'inout', child: Text('inout')),
+                  ],
+                ),
+              ],
+            ),
         ],
       ),
       actions: [
@@ -583,8 +611,10 @@ class _DialogoMetodoState extends State<_DialogoMetodo> {
             final cambios = (
               estatico: _estatico != m.isStatic ? _estatico : null,
               abstracto: _abstracto != m.isAbstract ? _abstracto : null,
+              direcciones: _direcciones.toString() != m.direcciones.toString() ? _direcciones : null,
             );
-            Navigator.of(context).pop(cambios.estatico == null && cambios.abstracto == null ? null : cambios);
+            Navigator.of(context).pop(
+                cambios.estatico == null && cambios.abstracto == null && cambios.direcciones == null ? null : cambios);
           },
           child: const Text('Guardar'),
         ),
@@ -784,6 +814,48 @@ class _ConAviso extends StatelessWidget {
 
 // --------------------------------------------------------- hoja de relacion
 
+/// El identificador que trajo el archivo de EA (rebanada f). Solo lectura: se fija al crear.
+class _IdExterno extends StatelessWidget {
+  final String? valor;
+  const _IdExterno(this.valor);
+
+  @override
+  Widget build(BuildContext context) {
+    if (valor == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text('Id externo: $valor', style: Theme.of(context).textTheme.bodySmall),
+    );
+  }
+}
+
+/// Elegir la navegabilidad de UN extremo: navegable, no navegable o sin especificar.
+class _SelectorNavegabilidad extends StatelessWidget {
+  final String etiqueta;
+  final Navegabilidad valor;
+  final bool editable;
+  final void Function(Navegabilidad) alCambiar;
+  const _SelectorNavegabilidad(
+      {required this.etiqueta, required this.valor, required this.editable, required this.alCambiar});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(etiqueta)),
+          DropdownButton<Navegabilidad>(
+            value: valor,
+            onChanged: editable ? (v) => v == null || v == valor ? null : alCambiar(v) : null,
+            items: [for (final n in Navegabilidad.values) DropdownMenuItem(value: n, child: Text(n.etiqueta))],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class HojaDeRelacion extends StatelessWidget {
   final EditorDeDiagrama editor;
   final EstadoModelo modelo;
@@ -839,6 +911,21 @@ class HojaDeRelacion extends StatelessWidget {
             alCambiar: (v) => editor.actualizarRelacion(relacion.id, CambiosRelacion(multiplicidadDestino: v)),
           ),
           const SizedBox(height: 12),
+          // Regla V7: generalizacion y realizacion no tienen navegabilidad (este bloque no se dibuja ahi).
+          const _Titulo('Navegabilidad'),
+          _SelectorNavegabilidad(
+            etiqueta: 'Hacia $origen',
+            valor: Navegabilidad.desde(relacion.sourceNavigable),
+            editable: editable,
+            alCambiar: (v) => editor.actualizarRelacion(relacion.id, CambiosRelacion(navegabilidadOrigen: v)),
+          ),
+          _SelectorNavegabilidad(
+            etiqueta: 'Hacia $destino',
+            valor: Navegabilidad.desde(relacion.targetNavigable),
+            editable: editable,
+            alCambiar: (v) => editor.actualizarRelacion(relacion.id, CambiosRelacion(navegabilidadDestino: v)),
+          ),
+          const SizedBox(height: 12),
           const _Titulo('Nombre y roles'),
           _TextoEditable(
             etiqueta: 'Nombre de la relación',
@@ -859,6 +946,7 @@ class HojaDeRelacion extends StatelessWidget {
             alGuardar: (v) => editor.actualizarRelacion(relacion.id, CambiosRelacion(rolDestino: v)),
           ),
         ],
+        _IdExterno(relacion.externalId),
         const SizedBox(height: 20),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(foregroundColor: Colors.red.shade700),

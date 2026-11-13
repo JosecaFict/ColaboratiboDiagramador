@@ -40,7 +40,8 @@ String _firma(UmlAttribute a) {
   return '${a.pk ? '(PK) ' : ''}$signo ${a.name}: ${a.dataType}${a.readOnly ? ' {readOnly}' : ''}';
 }
 
-String _firmaMetodo(UmlMethod m) {
+/// "+ leer(x: int, out y: int): void": UML antepone la direccion del parametro solo si no es `in`.
+String firmaDeMetodoUml(UmlMethod m) {
   final signo = switch (m.visibility) {
     'PRIVATE' => '-',
     'PROTECTED' => '#',
@@ -49,9 +50,24 @@ String _firmaMetodo(UmlMethod m) {
   };
   final ps = [
     for (final p in m.params)
-      if (p is Map) '${p['name']}: ${p['type']}',
+      if (p is Map) '${direccionDeParametro(p) == 'in' ? '' : '${direccionDeParametro(p)} '}${p['name']}: ${p['type']}',
   ].join(', ');
   return '$signo ${m.name}($ps): ${m.returnType}';
+}
+
+/// Que dibujar de la navegabilidad de una relacion (UML 2.5.1, 11.5.4): flecha en el extremo
+/// navegable, "x" en el no navegable. El rombo o el triangulo propios del tipo no se tapan, y
+/// generalizacion y realizacion no tienen navegabilidad (regla V7).
+({bool flechaInicio, bool flechaFin, bool cruzInicio, bool cruzFin}) marcasDeNavegabilidad(UmlRelationship r) {
+  const sin = (flechaInicio: false, flechaFin: false, cruzInicio: false, cruzFin: false);
+  if (r.kind == 'GENERALIZATION' || r.kind == 'REALIZATION') return sin;
+  final conRombo = r.kind == 'AGGREGATION' || r.kind == 'COMPOSITION';
+  return (
+    flechaInicio: r.sourceNavigable == true && !conRombo,
+    flechaFin: r.targetNavigable == true && r.kind != 'DEPENDENCY',
+    cruzInicio: r.sourceNavigable == false,
+    cruzFin: r.targetNavigable == false,
+  );
 }
 
 /// Dibuja la vista de Clases. Solo mira: no hay ningun gesto de edicion.
@@ -130,7 +146,7 @@ class DibujoClases extends CustomPainter {
     canvas.drawLine(Offset(rect.left, y + 2), Offset(rect.right, y + 2), Paint()..color = colores.outlineVariant);
     y += 4;
     for (final m in c.methods) {
-      _texto(canvas, _firmaMetodo(m), Offset(rect.left + 6, y), rect.width - 12,
+      _texto(canvas, firmaDeMetodoUml(m), Offset(rect.left + 6, y), rect.width - 12,
           // UML 2.5.1: estatico subrayado, abstracto en cursiva.
           estilo: estiloLinea.copyWith(
               decoration: m.isStatic ? TextDecoration.underline : null,
@@ -183,6 +199,12 @@ class DibujoClases extends CustomPainter {
       case 'DEPENDENCY':
         _flecha(canvas, fin, haciaFin);
     }
+
+    final nav = marcasDeNavegabilidad(r);
+    if (nav.flechaInicio) _flecha(canvas, inicio, haciaInicio);
+    if (nav.flechaFin) _flecha(canvas, fin, haciaFin);
+    if (nav.cruzInicio) _cruz(canvas, inicio, haciaInicio);
+    if (nav.cruzFin) _cruz(canvas, fin, haciaFin);
 
     // Multiplicidades junto a cada extremo y nombre al medio.
     final estilo = TextStyle(fontSize: 10, color: colores.onSurfaceVariant);
@@ -262,6 +284,18 @@ class DibujoClases extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = colores.onSurfaceVariant);
+  }
+
+  /// La "x" de "no navegable", a 16 px del extremo sobre la linea.
+  void _cruz(Canvas canvas, Offset extremo, Offset direccion) {
+    final n = direccion / (direccion.distance == 0 ? 1 : direccion.distance);
+    final c = extremo + n * 16;
+    final trazo = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = colores.onSurfaceVariant;
+    canvas.drawLine(c + const Offset(-5, -5), c + const Offset(5, 5), trazo);
+    canvas.drawLine(c + const Offset(-5, 5), c + const Offset(5, -5), trazo);
   }
 
   Path _punteado(Path origen) {
