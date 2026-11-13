@@ -101,17 +101,39 @@ class EscritorXmiDireccionTest {
 
     // ============================================================ (e) navegabilidad
 
-    @ParameterizedTest
-    @EnumSource(EscritorXmi.Perfil.class)
-    void navigableOwnedEnd_lista_los_extremos_navegables(EscritorXmi.Perfil perfil) {
-        Document doc = EscritorXmiInterfazTest.parsear(tanda3().exportar(perfil).xmi());
+    @Test
+    void el_perfil_ea_lista_en_navigableOwnedEnd_los_extremos_navegables() {
+        Document doc = EscritorXmiInterfazTest.parsear(tanda3().exportar(EscritorXmi.Perfil.ENTERPRISE_ARCHITECT).xmi());
 
         // null/null = sin especificar: no se lista ningun extremo.
         assertThat(navegables(doc, "hace")).isEmpty();
         assertThat(navegables(doc, "contiene")).containsExactlyElementsOf(miembros(doc, "contiene"));
         assertThat(navegables(doc, "factura")).isEmpty();
-        // En «emite» el navegable es el ORIGEN (primer memberEnd).
+        // En «emite» el navegable es el ORIGEN (primer memberEnd en EA).
         assertThat(navegables(doc, "emite")).containsExactly(miembros(doc, "emite").get(0));
+        assertThat(referenciasRotas(doc)).isEmpty();
+    }
+
+    @Test
+    void el_perfil_estandar_pone_cada_extremo_navegable_dentro_de_su_clase_y_lista_destino_y_origen() {
+        Document doc = EscritorXmiInterfazTest.parsear(tanda3().exportar(EscritorXmi.Perfil.ESTANDAR).xmi());
+
+        // Forma del export real de EA: memberEnd destino y luego origen; navigableOwnedEnd no se usa.
+        for (String r : List.of("hace", "contiene", "factura", "emite")) {
+            assertThat(por(doc, "packagedElement", r).hasAttribute("navigableOwnedEnd")).as(r).isFalse();
+            assertThat(miembros(doc, r).get(0)).as(r).endsWith("-dst");
+            assertThat(miembros(doc, r).get(1)).as(r).endsWith("-src");
+        }
+        // «hace» y «factura» sin navegabilidad: los dos extremos son ownedEnd de la asociacion.
+        assertThat(extremosDe(por(doc, "packagedElement", "hace"), "ownedEnd")).hasSize(2);
+        assertThat(extremosDe(por(doc, "packagedElement", "factura"), "ownedEnd")).hasSize(2);
+        // «contiene» (true/true): ninguno es de la asociacion; Pedido tiene el extremo hacia Producto y Producto, el inverso.
+        assertThat(extremosDe(por(doc, "packagedElement", "contiene"), "ownedEnd")).isEmpty();
+        assertThat(extremosDe(por(doc, "packagedElement", "Pedido"), "ownedAttribute")).anyMatch(id -> id.endsWith("-dst"));
+        assertThat(extremosDe(por(doc, "packagedElement", "Producto"), "ownedAttribute")).anyMatch(id -> id.endsWith("-src"));
+        // «emite» (true/false): el navegable es el origen, y vive en la clase del DESTINO (Factura); el otro es de la asociacion.
+        assertThat(extremosDe(por(doc, "packagedElement", "emite"), "ownedEnd")).hasSize(1).allMatch(id -> id.endsWith("-dst"));
+        assertThat(extremosDe(por(doc, "packagedElement", "Factura"), "ownedAttribute")).anyMatch(id -> id.contains("-src"));
         assertThat(referenciasRotas(doc)).isEmpty();
     }
 
@@ -154,6 +176,16 @@ class EscritorXmiDireccionTest {
         assertThat(por(doc, "packagedElement", "Pedido").getAttribute("xmi:id"))
                 .isEqualTo(perfil == EscritorXmi.Perfil.ENTERPRISE_ARCHITECT
                         ? "EAID_B0000000_0000_4000_8000_000000000002" : "cb0000000-0000-4000-8000-000000000002");
+    }
+
+    @Test
+    void el_perfil_estandar_declara_que_ea_no_conserva_el_xmi_id_y_el_ea_no() {
+        assertThat(tanda3().exportar(EscritorXmi.Perfil.ESTANDAR).perdidas())
+                .anyMatch(p -> p.contains("asigna identificadores propios"));
+        assertThat(tanda3().exportar(EscritorXmi.Perfil.ENTERPRISE_ARCHITECT).perdidas())
+                .noneMatch(p -> p.contains("asigna identificadores propios"));
+        assertThat(sinNovedades().exportar(EscritorXmi.Perfil.ESTANDAR).perdidas())
+                .noneMatch(p -> p.contains("asigna identificadores propios"));
     }
 
     @Test
@@ -239,6 +271,13 @@ class EscritorXmiDireccionTest {
             String v = ((Element) e.getElementsByTagName("style").item(0)).getAttribute("value");
             r.add(v.replaceAll(".*Navigable=([A-Za-z-]+);.*", "$1"));
         }
+        return r;
+    }
+
+    /** Los ids de los hijos directos con esa etiqueta. */
+    private static List<String> extremosDe(Element padre, String etiqueta) {
+        List<String> r = new ArrayList<>();
+        for (Element h : EscritorXmiInterfazTest.hijos(padre, etiqueta)) r.add(h.getAttribute("xmi:id"));
         return r;
     }
 

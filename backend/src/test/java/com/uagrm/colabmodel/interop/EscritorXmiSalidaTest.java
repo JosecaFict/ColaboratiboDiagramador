@@ -84,7 +84,12 @@ class EscritorXmiSalidaTest {
 
         List<String> nombresDeExtremos = elementos(doc, "ownedEnd").stream()
                 .map(e -> e.getAttribute("name")).toList();
-        assertThat(nombresDeExtremos).containsExactly("", "", "", "comprador", "Pedido", "");   // "" = sin nombre
+        // "" = sin nombre. EA escribe origen y destino; el estandar, destino y origen (como lo lee EA).
+        if (perfil == EscritorXmi.Perfil.ENTERPRISE_ARCHITECT) {
+            assertThat(nombresDeExtremos).containsExactly("", "", "", "comprador", "Pedido", "");
+        } else {
+            assertThat(nombresDeExtremos).containsExactly("", "", "comprador", "", "", "Pedido");
+        }
         if (perfil == EscritorXmi.Perfil.ENTERPRISE_ARCHITECT) {
             List<String> rolesDeConectores = elementos(doc, "role").stream().map(e -> e.getAttribute("name")).toList();
             assertThat(rolesDeConectores).containsExactly("", "", "", "comprador", "Pedido", "");
@@ -146,9 +151,11 @@ class EscritorXmiSalidaTest {
         Document doc = parsear(exportar(perfil, List.of(), List.of(relacion(1, PEDIDO, CLIENTE, "x", "y"))).xmi());
 
         List<Element> extremos = elementos(doc, "ownedEnd");
-        assertThat(hijos(extremos.get(0), "upperValue").get(0).getAttribute("value")).isEqualTo("*");
-        assertThat(hijos(extremos.get(1), "upperValue").get(0).getAttribute("value")).isEqualTo("1");
-        assertThat(hijos(extremos.get(1), "lowerValue")).hasSize(1);
+        Element origen = extremos.stream().filter(e -> e.getAttribute("xmi:id").contains("src")).findFirst().orElseThrow();
+        Element destino = extremos.stream().filter(e -> e.getAttribute("xmi:id").contains("dst")).findFirst().orElseThrow();
+        assertThat(hijos(origen, "upperValue").get(0).getAttribute("value")).isEqualTo("*");
+        assertThat(hijos(destino, "upperValue").get(0).getAttribute("value")).isEqualTo("1");
+        assertThat(hijos(destino, "lowerValue")).hasSize(1);
     }
 
     @ParameterizedTest
