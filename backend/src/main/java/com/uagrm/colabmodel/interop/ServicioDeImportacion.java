@@ -7,6 +7,9 @@ import com.uagrm.colabmodel.modelcore.metamodel.UmlClass;
 import com.uagrm.colabmodel.modelcore.metamodel.UmlClassRepository;
 import com.uagrm.colabmodel.modelcore.metamodel.UmlMethod;
 import com.uagrm.colabmodel.modelcore.metamodel.UmlMethodRepository;
+import com.uagrm.colabmodel.modelcore.metamodel.UmlRelationship;
+import com.uagrm.colabmodel.modelcore.metamodel.UmlRelationshipRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,13 +33,23 @@ public class ServicioDeImportacion {
     private final UmlClassRepository classes;
     private final UmlAttributeRepository attributes;
     private final UmlMethodRepository methods;
+    /** Null en las pruebas que no miran las relaciones existentes: entonces no se filtra ninguna. */
+    private final UmlRelationshipRepository relationships;
 
+    @Autowired
     public ServicioDeImportacion(List<LectorDeModelo> lectores, UmlClassRepository classes,
-                                 UmlAttributeRepository attributes, UmlMethodRepository methods) {
+                                 UmlAttributeRepository attributes, UmlMethodRepository methods,
+                                 UmlRelationshipRepository relationships) {
         this.lectores = lectores;
         this.classes = classes;
         this.attributes = attributes;
         this.methods = methods;
+        this.relationships = relationships;
+    }
+
+    public ServicioDeImportacion(List<LectorDeModelo> lectores, UmlClassRepository classes,
+                                 UmlAttributeRepository attributes, UmlMethodRepository methods) {
+        this(lectores, classes, attributes, methods, null);
     }
 
     /** Los formatos que se pueden importar hoy, para decirlo cuando llega otro. */
@@ -153,13 +166,44 @@ public class ServicioDeImportacion {
                     + " en el diagrama: no se crean de nuevo, se les agregan los atributos que les falten.");
         }
 
-        List<PropuestaDeImportacion.RelacionPropuesta> relaciones = leido.relaciones().stream()
-                .map(r -> new PropuestaDeImportacion.RelacionPropuesta(r.claveOrigen(), r.claveDestino(), r.tipo(),
-                        r.nombre(), r.multiplicidadOrigen(), r.multiplicidadDestino(), r.rolOrigen(), r.rolDestino(),
-                        r.identificadora(), r.navegableOrigen(), r.navegableDestino(), r.idExterno()))
-                .toList();
+        // Reimportar el mismo archivo no duplica relaciones: una que ya existe entre las mismas clases (ya
+        // existentes), con el mismo tipo y el mismo nombre, no entra en la propuesta.
+        Set<String> relacionesExistentes = new HashSet<>();
+        if (relationships != null && !existentes.isEmpty()) {
+            for (UmlRelationship r : relationships.findByDiagramIdAndDeletedAtIsNull(diagramId)) {
+                relacionesExistentes.add(huellaDeRelacion(r.getSourceClassId(), r.getTargetClassId(), r.getKind(),
+                        r.getName()));
+            }
+        }
+        Map<String, UUID> idExistentePorClave = new HashMap<>();
+        for (PropuestaDeImportacion.ClasePropuesta c : clases) {
+            if (c.idExistente() != null) idExistentePorClave.put(c.clave(), c.idExistente());
+        }
+        long yaExisten = 0;
+        List<PropuestaDeImportacion.RelacionPropuesta> relaciones = new ArrayList<>();
+        for (ModeloLeido.RelacionLeida r : leido.relaciones()) {
+            UUID origen = idExistentePorClave.get(r.claveOrigen());
+            UUID destino = idExistentePorClave.get(r.claveDestino());
+            if (origen != null && destino != null
+                    && relacionesExistentes.contains(huellaDeRelacion(origen, destino, r.tipo(), r.nombre()))) {
+                yaExisten++;
+                continue;
+            }
+            relaciones.add(new PropuestaDeImportacion.RelacionPropuesta(r.claveOrigen(), r.claveDestino(), r.tipo(),
+                    r.nombre(), r.multiplicidadOrigen(), r.multiplicidadDestino(), r.rolOrigen(), r.rolDestino(),
+                    r.identificadora(), r.navegableOrigen(), r.navegableDestino(), r.idExterno()));
+        }
+        if (yaExisten > 0) {
+            advertencias.add(yaExisten + (yaExisten == 1 ? " relacion ya existe" : " relaciones ya existen")
+                    + " en el diagrama, no se crean de nuevo.");
+        }
 
         return new PropuestaDeImportacion(leido.formato(), fuente, List.copyOf(clases), relaciones,
                 List.copyOf(advertencias));
+    }
+
+    private static String huellaDeRelacion(UUID origen, UUID destino, Object tipo, String nombre) {
+        return origen + ">" + destino + ":" + tipo + ":"
+                + (nombre == null ? "" : nombre.trim().toLowerCase(Locale.ROOT));
     }
 }

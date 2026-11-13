@@ -586,10 +586,31 @@ public class LectorXmi implements LectorDeModelo {
                 boolean derivado = "true".equalsIgnoreCase(p.atr("isDerived")) || tagVerdadero(p, "eaderived", "derived");
                 atributos.add(new ModeloLeido.AtributoLeido(nombreAtr.trim(), tipo.nombre(), pk, requerido, unico,
                         multivaluado, derivado, tieneEst(p, "partialkey", "discriminator"), visibilidadDe(p),
-                        valorPorDefectoDe(p)));
+                        valorPorDefectoDe(p), atributoEstatico(p), atributoSoloLectura(p)));
             }
             return new ModeloLeido.ClaseLeida(c.id(), nombre, estereotipo, abstracta, List.copyOf(atributos),
                     metodosDe(c));
+        }
+
+        /**
+         * Atributo estatico (rebanada c): UML 2.x `isStatic="true"`, UML 1.x `ownerScope="classifier"`, o lo que EA
+         * guarda en su Extension: `<attribute><properties static="1"/>` (el export real trae `static="0"`).
+         */
+        private boolean atributoEstatico(Nodo p) {
+            return "true".equalsIgnoreCase(p.atr("isStatic")) || "classifier".equalsIgnoreCase(p.atr("ownerScope"))
+                    || tagVerdadero(p, "eastatic");
+        }
+
+        /**
+         * Atributo de solo lectura: UML 2.x `isReadOnly="true"`, UML 1.x `changeability="frozen"`, o EA
+         * `<properties changeability="frozen"/>` en su Extension (el export real trae `changeable`).
+         */
+        private boolean atributoSoloLectura(Nodo p) {
+            if ("true".equalsIgnoreCase(p.atr("isReadOnly")) || "frozen".equalsIgnoreCase(p.atr("changeability"))) {
+                return true;
+            }
+            String ea = tag(p, "eachangeability");
+            return ea != null && ea.equalsIgnoreCase("frozen");
         }
 
         private static final Map<String, String> VISIBILIDADES = Map.of("public", "PUBLIC", "private", "PRIVATE",

@@ -359,4 +359,17 @@ class CorpusEnterpriseArchitectTest {
             """);
         assertThat(m.relaciones()).filteredOn(r -> r.tipo() == RelationKind.REALIZATION).hasSize(1);
     }
+
+    // ============================== rebanada (c): isStatic / isReadOnly del atributo
+
+    /** Los exports reales de EA dicen `static="0"` y `changeability="changeable"`: ningun atributo sale marcado. */
+    @ParameterizedTest
+    @ValueSource(strings = {XMI21, XMI251, XMI11, "ea161-1625-tienda-con-tipos.xmi"})
+    void los_exports_de_ea_siguen_importandose_con_los_atributos_sin_marcas(String archivo) {
+        ModeloLeido m = leer(archivo);
+        assertThat(m.clases()).flatExtracting(ModeloLeido.ClaseLeida::atributos).isNotEmpty().allSatisfy(a -> {
+            assertThat(a.esEstatico()).as(a.nombre()).isFalse();
+            assertThat(a.soloLectura()).as(a.nombre()).isFalse();
+        });
+    }
 }
