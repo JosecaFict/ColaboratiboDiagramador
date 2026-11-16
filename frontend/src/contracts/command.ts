@@ -176,19 +176,20 @@ export const SIMBOLO_VISIBILIDAD: Record<Visibility, string> = {
   PUBLIC: '+', PRIVATE: '-', PROTECTED: '#', PACKAGE: '~',
 }
 
-/** UML ParameterDirectionKind sin `return`: el retorno va en `returnType` (D-15, rebanada d). */
-export type DireccionDeParametro = 'in' | 'out' | 'inout'
+/** Direccion de un parametro (UML 2.5.1, 9.4.3). `return` no existe: el retorno va en `returnType`. */
+export type DireccionParametro = 'in' | 'out' | 'inout'
 
 export interface UmlParametro {
   name: string
   type: string
-  /** Ausente = 'in': asi lo leen los snapshots y versiones anteriores a V15. */
-  direction?: DireccionDeParametro
+  /** ADR-014 (rebanada d). Ausente = `in`: asi lo leen los snapshots y versiones anteriores. */
+  direction?: DireccionParametro
 }
 
-/** La direccion de un parametro con el valor por defecto aplicado. */
-export function direccionDe(p: UmlParametro): DireccionDeParametro {
-  return p.direction ?? 'in'
+/** La direccion de un parametro con su valor por defecto. */
+export const direccionDe = (p: { direction?: string | null; name?: string; type?: string }): DireccionParametro => {
+  const d = (p.direction ?? 'in').toLowerCase()
+  return d === 'out' || d === 'inout' ? d : 'in'
 }
 
 /**
@@ -207,7 +208,7 @@ export interface UmlMethod {
   isStatic?: boolean
   /** UML 2.5.1 isAbstract (D-15). Ausente = false. Solo en una clase abstracta o una interfaz. */
   isAbstract?: boolean
-  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
+  /** Identidad que trae el archivo de EA (rebanada f). Se fija al crear; solo lectura. */
   externalId?: string | null
 }
 
@@ -222,7 +223,6 @@ export interface UmlClass {
   inheritanceStrategy: InheritanceStrategy
   attributes: UmlAttribute[]
   methods: UmlMethod[]
-  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
   externalId?: string | null
 }
 
@@ -242,11 +242,9 @@ export interface UmlRelationship {
   sourceParticipation?: Participation | null
   targetParticipation?: Participation | null
   degree: number
-  /** UML navegabilidad del extremo origen: null o ausente = sin especificar (D-15, rebanada e). */
+  /** Navegabilidad de cada extremo (UML 2.5.1, 11.5.4, rebanada e). null/ausente = sin especificar. */
   sourceNavigable?: boolean | null
-  /** UML navegabilidad del extremo destino: null o ausente = sin especificar. */
   targetNavigable?: boolean | null
-  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
   externalId?: string | null
 }
 

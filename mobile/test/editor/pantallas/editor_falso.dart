@@ -84,8 +84,8 @@ class EditorFalso extends ChangeNotifier implements EditorDeDiagrama {
   }
 
   @override
-  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto}) =>
-      llamadas.add('actualizarMetodo:$methodId:$estatico:$abstracto');
+  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto, List<String>? direcciones}) =>
+      llamadas.add('actualizarMetodo:$methodId:$estatico:$abstracto${direcciones == null ? '' : ':${direcciones.join(',')}'}');
   @override
   void quitarMetodo(String methodId) => llamadas.add('quitarMetodo:$methodId');
   @override
@@ -96,7 +96,8 @@ class EditorFalso extends ChangeNotifier implements EditorDeDiagrama {
 
   @override
   void actualizarRelacion(String relationId, CambiosRelacion cambios) => llamadas.add(
-      'actualizarRelacion:$relationId:${cambios.tipo?.clave}:${cambios.multiplicidadOrigen}:${cambios.multiplicidadDestino}');
+      'actualizarRelacion:$relationId:${cambios.tipo?.clave}:${cambios.multiplicidadOrigen}:${cambios.multiplicidadDestino}'
+      '${cambios.navegabilidadOrigen == null && cambios.navegabilidadDestino == null ? '' : ':nav=${cambios.navegabilidadOrigen?.name}/${cambios.navegabilidadDestino?.name}'}');
   @override
   void borrarRelacion(String relationId) => llamadas.add('borrarRelacion:$relationId');
   @override

@@ -129,6 +129,7 @@ const CAMPO_DE_RELACION: Record<string, string> = {
   targetMultiplicity: 'la multiplicidad', sourceRole: 'el rol', targetRole: 'el rol',
   identifying: 'si es identificadora', sourceParticipation: 'la participación',
   targetParticipation: 'la participación',
+  sourceNavigable: 'la navegabilidad', targetNavigable: 'la navegabilidad',
 }
 
 /** Claves del payload que no dicen QUE se cambio, sino a que o como. */

@@ -543,13 +543,49 @@ class ControladorEditor extends ChangeNotifier implements EditorDeDiagrama {
   }
 
   @override
-  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto}) {
-    if (estatico == null && abstracto == null) return;
+  void actualizarMetodo(String methodId, {bool? estatico, bool? abstracto, List<String>? direcciones}) {
+    List<Map<String, dynamic>>? params;
+    if (direcciones != null) {
+      final metodo = _metodo(methodId);
+      if (metodo == null) return;
+      if (direcciones.length != metodo.params.length ||
+          direcciones.any((d) => d != 'in' && d != 'out' && d != 'inout')) {
+        _local('Las direcciones no corresponden a los parámetros del método.', methodId);
+        return;
+      }
+      // V6: in, out o inout. Solo se manda si algo cambio (ausente = in).
+      if (!_mismas(direcciones, metodo.direcciones)) {
+        params = [
+          for (var i = 0; i < direcciones.length; i++)
+            {...Map<String, dynamic>.from(metodo.params[i] as Map), 'direction': direcciones[i]},
+        ];
+      }
+    }
+    if (estatico == null && abstracto == null && params == null) return;
     _enviar(CommandType.UPDATE_METHOD, {
       'methodId': methodId,
       if (estatico != null) 'isStatic': estatico,
       if (abstracto != null) 'isAbstract': abstracto,
+      if (params != null) 'params': params,
     });
+  }
+
+  UmlMethod? _metodo(String id) {
+    for (final c in modelo?.classes ?? <UmlClass>[]) {
+      for (final m in c.methods) {
+        if (m.id == id) return m;
+      }
+    }
+    _local('El método ya no existe.', id);
+    return null;
+  }
+
+  bool _mismas(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override
@@ -598,6 +634,13 @@ class ControladorEditor extends ChangeNotifier implements EditorDeDiagrama {
             'sourceRole': cambios.rolOrigen!.trim(),
           if (cambios.rolDestino != null)
             'targetRole': cambios.rolDestino!.trim(),
+          // Rebanada e: `null` explicito = "sin especificar" (la clave presente con null).
+          if (cambios.navegabilidadOrigen != null)
+            'sourceNavigable': cambios.navegabilidadOrigen!.valor,
+          if (cambios.navegabilidadDestino != null)
+            'targetNavigable': cambios.navegabilidadDestino!.valor,
+          // V7: pasar a herencia o realizacion con navegabilidad puesta la rechaza el servidor.
+          ...?_limpiarNavegabilidad(relationId, cambios),
         },
         origin: cambios.nombre != null ||
                 cambios.rolOrigen != null ||
@@ -606,6 +649,14 @@ class ControladorEditor extends ChangeNotifier implements EditorDeDiagrama {
                 cambios.multiplicidadDestino != null
             ? Origin.TEXT
             : Origin.MOUSE);
+  }
+
+  Json? _limpiarNavegabilidad(String relationId, CambiosRelacion cambios) {
+    final tipo = cambios.tipo;
+    if (tipo != TipoRelacion.herencia && tipo != TipoRelacion.realizacion) return null;
+    final r = modelo?.relationships.where((x) => x.id == relationId).firstOrNull;
+    if (r == null || (r.sourceNavigable == null && r.targetNavigable == null)) return null;
+    return {'sourceNavigable': null, 'targetNavigable': null};
   }
 
   @override

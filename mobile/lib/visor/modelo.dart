@@ -8,6 +8,21 @@ typedef Json = Map<String, dynamic>;
 
 double _num(dynamic v, double porDefecto) => v is num ? v.toDouble() : porDefecto;
 
+/// Direccion de un parametro (ADR-014, rebanada d): `in`, `out` o `inout`.
+/// Ausente o desconocida = `in`: asi la leen los snapshots y versiones anteriores.
+/// `return` no existe: el retorno va en `returnType`.
+String direccionDeParametro(Object? parametro) {
+  if (parametro is! Map) return 'in';
+  final d = '${parametro['direction'] ?? 'in'}'.toLowerCase();
+  return d == 'out' || d == 'inout' ? d : 'in';
+}
+
+/// Identificador que trajo el archivo de EA (rebanada f): texto o null. Solo lectura.
+String? externalIdDe(Map<String, dynamic> datos) {
+  final v = datos['externalId'];
+  return v is String && v.isNotEmpty ? v : null;
+}
+
 class UmlAttribute {
   final Json datos;
   const UmlAttribute(this.datos);
@@ -27,8 +42,8 @@ class UmlAttribute {
   /// UML 2.5.1 isReadOnly (D-15). Ausente = false.
   bool get readOnly => datos['readOnly'] == true;
 
-  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
-  String? get externalId => datos['externalId'] as String?;
+  /// Rebanada f: la identidad del archivo de origen. null si no tiene.
+  String? get externalId => externalIdDe(datos);
 
   UmlAttribute mezclar(Json cambios) => UmlAttribute({...datos, ...cambios});
 }
@@ -49,16 +64,14 @@ class UmlMethod {
   /// UML 2.5.1 isAbstract (D-15). Ausente = false.
   bool get isAbstract => datos['isAbstract'] == true;
 
-  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
-  String? get externalId => datos['externalId'] as String?;
+  /// Rebanada f: la identidad del archivo de origen. null si no tiene.
+  String? get externalId => externalIdDe(datos);
 
-  /// Direccion del parametro `i` (D-15, rebanada d): `in`, `out` o `inout`. Ausente = `in`.
-  String direccionDelParametro(int i) {
-    if (i < 0 || i >= params.length) return 'in';
-    final p = params[i];
-    final d = p is Map ? p['direction'] : null;
-    return d is String && d.isNotEmpty ? d : 'in';
-  }
+  /// La direccion de cada parametro, en orden (rebanada d). Ausente = `in`.
+  List<String> get direcciones => [for (final p in params) direccionDeParametro(p)];
+
+  /// Direccion del parametro `i`; fuera de rango = `in`.
+  String direccionDelParametro(int i) => i < 0 || i >= params.length ? 'in' : direccionDeParametro(params[i]);
 
   UmlMethod mezclar(Json cambios) => UmlMethod({...datos, ...cambios});
 }
@@ -75,7 +88,7 @@ class UmlClass {
   final List<UmlAttribute> attributes;
   final List<UmlMethod> methods;
 
-  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
+  /// Rebanada f: la identidad del archivo de origen. null si no tiene. Se fija al crear.
   final String? externalId;
 
   /// Estereotipo de una interfaz UML (D-15, opcion A). Espejo de `Interfaces.ESTEREOTIPO` en el backend.
@@ -113,7 +126,7 @@ class UmlClass {
         methods: [
           for (final m in (j['methods'] as List? ?? const [])) UmlMethod(Map<String, dynamic>.from(m as Map)),
         ],
-        externalId: j['externalId'] as String?,
+        externalId: externalIdDe(j),
       );
 
   Json aJson() => {
@@ -127,7 +140,7 @@ class UmlClass {
         'inheritanceStrategy': inheritanceStrategy,
         'attributes': [for (final a in attributes) a.datos],
         'methods': [for (final m in methods) m.datos],
-        'externalId': externalId,
+        if (externalId != null) 'externalId': externalId,
       };
 
   UmlClass copiar({
@@ -167,14 +180,13 @@ class UmlRelationship {
   String? get sourceRole => datos['sourceRole'] as String?;
   String? get targetRole => datos['targetRole'] as String?;
 
-  /// UML navegabilidad del extremo origen (D-15, rebanada e): true, false o null (sin especificar).
+  /// Navegabilidad de cada extremo (UML 2.5.1, 11.5.4; rebanada e):
+  /// true = navegable, false = no navegable, null = sin especificar.
   bool? get sourceNavigable => datos['sourceNavigable'] as bool?;
-
-  /// UML navegabilidad del extremo destino: true, false o null (sin especificar).
   bool? get targetNavigable => datos['targetNavigable'] as bool?;
 
-  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
-  String? get externalId => datos['externalId'] as String?;
+  /// Rebanada f: la identidad del archivo de origen. null si no tiene.
+  String? get externalId => externalIdDe(datos);
 
   UmlRelationship mezclar(Json cambios) => UmlRelationship({...datos, ...cambios});
 }

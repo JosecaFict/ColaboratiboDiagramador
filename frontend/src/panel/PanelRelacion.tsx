@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { RelationKind, UmlClass, UmlRelationship } from '../contracts/command'
 import { NotacionRelacion } from '../toolbar/NotacionRelacion'
+import { SIN_NAVEGABILIDAD } from '../canvas/navegabilidad'
+import { IdExterno } from './IdExterno'
 import { esNaM, nombreSugerido } from './reificar'
 
 const TIPOS: { id: RelationKind; label: string }[] = [
@@ -63,6 +65,23 @@ function Cardinalidad({ valor, disabled, onCambiar }: {
   )
 }
 
+/** true / false / null (sin especificar), como los guarda el servidor. */
+function Navegabilidad({ valor, disabled, onCambiar }: {
+  valor: boolean | null | undefined
+  disabled: boolean
+  onCambiar: (v: boolean | null) => void
+}) {
+  const actual = valor === true ? 'si' : valor === false ? 'no' : ''
+  return (
+    <select value={actual} disabled={disabled}
+            onChange={(e) => onCambiar(e.target.value === 'si' ? true : e.target.value === 'no' ? false : null)}>
+      <option value="">(sin especificar)</option>
+      <option value="si">navegable</option>
+      <option value="no">no navegable</option>
+    </select>
+  )
+}
+
 interface Props {
   relacion: UmlRelationship
   origen: UmlClass | undefined
@@ -102,7 +121,12 @@ export function PanelRelacion({
         {TIPOS.map((t) => (
           <button key={t.id} disabled={soloLectura}
                   className={relacion.kind === t.id ? 'rel-tipo activa' : 'rel-tipo'}
-                  onClick={() => onActualizar({ kind: t.id })}>
+                  onClick={() => onActualizar({
+                    kind: t.id,
+                    // V7: pasar a generalizacion/realizacion con navegabilidad puesta la rechaza el servidor.
+                    ...(SIN_NAVEGABILIDAD.has(t.id) && (relacion.sourceNavigable != null || relacion.targetNavigable != null)
+                      ? { sourceNavigable: null, targetNavigable: null } : {}),
+                  })}>
             <NotacionRelacion kind={t.id} />
             <span>{t.label}</span>
           </button>
@@ -137,6 +161,26 @@ export function PanelRelacion({
         </label>
       </div>
 
+      {/* Regla V7: generalizacion y realizacion no tienen navegabilidad. */}
+      {!SIN_NAVEGABILIDAD.has(relacion.kind) && (
+        <>
+          <h4>Navegabilidad</h4>
+          <p className="tenue">UML 11.5.4: flecha si se puede navegar hacia ese extremo, «x» si no.</p>
+          <div className="rel-cards">
+            <label>
+              <span>{origen?.name ?? 'origen'}</span>
+              <Navegabilidad valor={relacion.sourceNavigable} disabled={soloLectura}
+                             onCambiar={(v) => onActualizar({ sourceNavigable: v })} />
+            </label>
+            <label>
+              <span>{destino?.name ?? 'destino'}</span>
+              <Navegabilidad valor={relacion.targetNavigable} disabled={soloLectura}
+                             onCambiar={(v) => onActualizar({ targetNavigable: v })} />
+            </label>
+          </div>
+        </>
+      )}
+
       <h4>Roles</h4>
       <p className="tenue">De acá sale el nombre de la columna FK (Regla 3).</p>
       <div className="rel-cards">
@@ -160,6 +204,8 @@ export function PanelRelacion({
                onChange={(e) => onActualizar({ identifying: e.target.checked })} />
         IDENTIFICADORA
       </label>
+
+      <IdExterno valor={relacion.externalId} />
 
       {esNaM(relacion) && (
         <ClaseIntermedia relacion={relacion} origen={origen} destino={destino}
