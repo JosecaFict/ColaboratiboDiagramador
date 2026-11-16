@@ -27,6 +27,9 @@ class UmlAttribute {
   /// UML 2.5.1 isReadOnly (D-15). Ausente = false.
   bool get readOnly => datos['readOnly'] == true;
 
+  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
+  String? get externalId => datos['externalId'] as String?;
+
   UmlAttribute mezclar(Json cambios) => UmlAttribute({...datos, ...cambios});
 }
 
@@ -46,6 +49,17 @@ class UmlMethod {
   /// UML 2.5.1 isAbstract (D-15). Ausente = false.
   bool get isAbstract => datos['isAbstract'] == true;
 
+  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
+  String? get externalId => datos['externalId'] as String?;
+
+  /// Direccion del parametro `i` (D-15, rebanada d): `in`, `out` o `inout`. Ausente = `in`.
+  String direccionDelParametro(int i) {
+    if (i < 0 || i >= params.length) return 'in';
+    final p = params[i];
+    final d = p is Map ? p['direction'] : null;
+    return d is String && d.isNotEmpty ? d : 'in';
+  }
+
   UmlMethod mezclar(Json cambios) => UmlMethod({...datos, ...cambios});
 }
 
@@ -60,6 +74,9 @@ class UmlClass {
   final String inheritanceStrategy;
   final List<UmlAttribute> attributes;
   final List<UmlMethod> methods;
+
+  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
+  final String? externalId;
 
   /// Estereotipo de una interfaz UML (D-15, opcion A). Espejo de `Interfaces.ESTEREOTIPO` en el backend.
   static const estereotipoInterfaz = 'interface';
@@ -78,6 +95,7 @@ class UmlClass {
     this.inheritanceStrategy = 'JOINED',
     this.attributes = const [],
     this.methods = const [],
+    this.externalId,
   });
 
   factory UmlClass.desdeJson(Json j) => UmlClass(
@@ -95,6 +113,7 @@ class UmlClass {
         methods: [
           for (final m in (j['methods'] as List? ?? const [])) UmlMethod(Map<String, dynamic>.from(m as Map)),
         ],
+        externalId: j['externalId'] as String?,
       );
 
   Json aJson() => {
@@ -108,6 +127,7 @@ class UmlClass {
         'inheritanceStrategy': inheritanceStrategy,
         'attributes': [for (final a in attributes) a.datos],
         'methods': [for (final m in methods) m.datos],
+        'externalId': externalId,
       };
 
   UmlClass copiar({
@@ -129,6 +149,7 @@ class UmlClass {
         inheritanceStrategy: inheritanceStrategy ?? this.inheritanceStrategy,
         attributes: attributes ?? this.attributes,
         methods: methods ?? this.methods,
+        externalId: externalId,
       );
 }
 
@@ -145,6 +166,15 @@ class UmlRelationship {
   String? get targetMultiplicity => datos['targetMultiplicity'] as String?;
   String? get sourceRole => datos['sourceRole'] as String?;
   String? get targetRole => datos['targetRole'] as String?;
+
+  /// UML navegabilidad del extremo origen (D-15, rebanada e): true, false o null (sin especificar).
+  bool? get sourceNavigable => datos['sourceNavigable'] as bool?;
+
+  /// UML navegabilidad del extremo destino: true, false o null (sin especificar).
+  bool? get targetNavigable => datos['targetNavigable'] as bool?;
+
+  /// Identificador del archivo de origen (D-15, rebanada f). Null = ninguno.
+  String? get externalId => datos['externalId'] as String?;
 
   UmlRelationship mezclar(Json cambios) => UmlRelationship({...datos, ...cambios});
 }

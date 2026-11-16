@@ -134,6 +134,8 @@ export interface UmlAttribute {
   isStatic?: boolean
   /** UML 2.5.1 isReadOnly: no cambia tras la inicializacion. Ausente = false. */
   readOnly?: boolean
+  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. Ausente o null = ninguno. */
+  externalId?: string | null
   /** Regla 9: limites de un atributo numerico. null = sin limite de ese lado. */
   minValue?: number | null
   maxValue?: number | null
@@ -174,9 +176,19 @@ export const SIMBOLO_VISIBILIDAD: Record<Visibility, string> = {
   PUBLIC: '+', PRIVATE: '-', PROTECTED: '#', PACKAGE: '~',
 }
 
+/** UML ParameterDirectionKind sin `return`: el retorno va en `returnType` (D-15, rebanada d). */
+export type DireccionDeParametro = 'in' | 'out' | 'inout'
+
 export interface UmlParametro {
   name: string
   type: string
+  /** Ausente = 'in': asi lo leen los snapshots y versiones anteriores a V15. */
+  direction?: DireccionDeParametro
+}
+
+/** La direccion de un parametro con el valor por defecto aplicado. */
+export function direccionDe(p: UmlParametro): DireccionDeParametro {
+  return p.direction ?? 'in'
 }
 
 /**
@@ -195,6 +207,8 @@ export interface UmlMethod {
   isStatic?: boolean
   /** UML 2.5.1 isAbstract (D-15). Ausente = false. Solo en una clase abstracta o una interfaz. */
   isAbstract?: boolean
+  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
+  externalId?: string | null
 }
 
 export interface UmlClass {
@@ -208,6 +222,8 @@ export interface UmlClass {
   inheritanceStrategy: InheritanceStrategy
   attributes: UmlAttribute[]
   methods: UmlMethod[]
+  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
+  externalId?: string | null
 }
 
 export interface UmlRelationship {
@@ -226,6 +242,12 @@ export interface UmlRelationship {
   sourceParticipation?: Participation | null
   targetParticipation?: Participation | null
   degree: number
+  /** UML navegabilidad del extremo origen: null o ausente = sin especificar (D-15, rebanada e). */
+  sourceNavigable?: boolean | null
+  /** UML navegabilidad del extremo destino: null o ausente = sin especificar. */
+  targetNavigable?: boolean | null
+  /** Identificador del archivo de origen (D-15, rebanada f). Se fija al crear. */
+  externalId?: string | null
 }
 
 export interface Punto { x: number; y: number }

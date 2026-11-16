@@ -28,7 +28,13 @@ public record PropuestaDeImportacion(String formato, String fuente, List<ClasePr
      */
     public record ClasePropuesta(String clave, UUID id, String nombre, String estereotipo, boolean abstracta,
                                  UUID idExistente, List<AtributoPropuesto> atributos,
-                                 List<MetodoPropuesto> metodos, ModeloLeido.Posicion posicion) { }
+                                 List<MetodoPropuesto> metodos, ModeloLeido.Posicion posicion, String idExterno) {
+        public ClasePropuesta(String clave, UUID id, String nombre, String estereotipo, boolean abstracta,
+                              UUID idExistente, List<AtributoPropuesto> atributos,
+                              List<MetodoPropuesto> metodos, ModeloLeido.Posicion posicion) {
+            this(clave, id, nombre, estereotipo, abstracta, idExistente, atributos, metodos, posicion, null);
+        }
+    }
 
     /**
      * @param tipoLeido  como venia en el archivo, para mostrarlo al lado del sugerido
@@ -42,7 +48,17 @@ public record PropuestaDeImportacion(String formato, String fuente, List<ClasePr
                                     boolean unico, boolean multivaluado, boolean derivado, boolean claveParcial,
                                     boolean yaExiste, InferenciaDeAtributos.Sugerencia sugerencia,
                                     String visibilidad, String valorPorDefecto, boolean esEstatico,
-                                    boolean soloLectura) {
+                                    boolean soloLectura, String idExterno) {
+        /** Sin identificador externo (rebanada f: null). */
+        public AtributoPropuesto(String nombre, String tipoLeido, String tipo, boolean pk, boolean requerido,
+                                 boolean unico, boolean multivaluado, boolean derivado, boolean claveParcial,
+                                 boolean yaExiste, InferenciaDeAtributos.Sugerencia sugerencia,
+                                 String visibilidad, String valorPorDefecto, boolean esEstatico,
+                                 boolean soloLectura) {
+            this(nombre, tipoLeido, tipo, pk, requerido, unico, multivaluado, derivado, claveParcial, yaExiste,
+                    sugerencia, visibilidad, valorPorDefecto, esEstatico, soloLectura, null);
+        }
+
         /** Con visibilidad y valor por defecto, sin isStatic ni isReadOnly (rebanada c: false). */
         public AtributoPropuesto(String nombre, String tipoLeido, String tipo, boolean pk, boolean requerido,
                                  boolean unico, boolean multivaluado, boolean derivado, boolean claveParcial,
@@ -67,7 +83,13 @@ public record PropuestaDeImportacion(String formato, String fuente, List<ClasePr
      * @param yaExiste la clase existente ya tiene un metodo con ese nombre
      */
     public record MetodoPropuesto(String nombre, String tipoRetorno, List<ModeloLeido.ParametroLeido> parametros,
-                                  boolean yaExiste, String visibilidad, boolean esEstatico, boolean esAbstracto) {
+                                  boolean yaExiste, String visibilidad, boolean esEstatico, boolean esAbstracto,
+                                  String idExterno) {
+        public MetodoPropuesto(String nombre, String tipoRetorno, List<ModeloLeido.ParametroLeido> parametros,
+                               boolean yaExiste, String visibilidad, boolean esEstatico, boolean esAbstracto) {
+            this(nombre, tipoRetorno, parametros, yaExiste, visibilidad, esEstatico, esAbstracto, null);
+        }
+
         public MetodoPropuesto(String nombre, String tipoRetorno, List<ModeloLeido.ParametroLeido> parametros,
                                boolean yaExiste) {
             this(nombre, tipoRetorno, parametros, yaExiste, null, false, false);
@@ -76,5 +98,13 @@ public record PropuestaDeImportacion(String formato, String fuente, List<ClasePr
 
     public record RelacionPropuesta(String claveOrigen, String claveDestino, RelationKind tipo, String nombre,
                                     String multiplicidadOrigen, String multiplicidadDestino,
-                                    String rolOrigen, String rolDestino, boolean identificadora) { }
+                                    String rolOrigen, String rolDestino, boolean identificadora,
+                                    Boolean navegableOrigen, Boolean navegableDestino, String idExterno) {
+        public RelacionPropuesta(String claveOrigen, String claveDestino, RelationKind tipo, String nombre,
+                                 String multiplicidadOrigen, String multiplicidadDestino,
+                                 String rolOrigen, String rolDestino, boolean identificadora) {
+            this(claveOrigen, claveDestino, tipo, nombre, multiplicidadOrigen, multiplicidadDestino,
+                    rolOrigen, rolDestino, identificadora, null, null, null);
+        }
+    }
 }

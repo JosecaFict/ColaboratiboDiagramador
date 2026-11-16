@@ -64,17 +64,17 @@ final class Foto {
     }
 
     static final List<String> CAMPOS_CLASE = List.of(
-            "name", "stereotype", "isAbstract", "weak", "erKind", "inheritanceStrategy");
+            "name", "stereotype", "isAbstract", "weak", "erKind", "inheritanceStrategy", "externalId");
     static final List<String> CAMPOS_ATRIBUTO = List.of(
             "classId", "name", "dataType", "visibility", "length", "pk", "required", "unique", "ordinal",
             "multivalued", "derived", "partialKey", "parentAttributeId", "defaultValue", "minValue", "maxValue",
-            "isStatic", "readOnly");
+            "isStatic", "readOnly", "externalId");
     static final List<String> CAMPOS_METODO = List.of(
-            "classId", "name", "returnType", "params", "visibility", "ordinal", "isStatic", "isAbstract");
+            "classId", "name", "returnType", "params", "visibility", "ordinal", "isStatic", "isAbstract", "externalId");
     static final List<String> CAMPOS_RELACION = List.of(
             "sourceClassId", "targetClassId", "kind", "name", "sourceRole", "targetRole",
             "sourceMultiplicity", "targetMultiplicity", "identifying", "sourceParticipation",
-            "targetParticipation", "degree");
+            "targetParticipation", "degree", "sourceNavigable", "targetNavigable", "externalId");
     static final List<String> CAMPOS_GEOMETRIA = List.of("x", "y", "width", "height", "waypoints");
 
     /** Campos que guardan el id de otro elemento: los unicos que cambian al pasar de rama. */
@@ -161,6 +161,7 @@ final class Foto {
             campos.put("erKind", texto(c.erKind() == null ? null : c.erKind().name()));
             campos.put("inheritanceStrategy",
                     texto(c.inheritanceStrategy() == null ? null : c.inheritanceStrategy().name()));
+            campos.put("externalId", texto(c.externalId()));
             clases.put(c.id(), new Elemento(c.id(), Tipo.CLASE, campos));
 
             for (DiagramSnapshot.Atributo a : c.attributes()) {
@@ -183,6 +184,7 @@ final class Foto {
                 ca.put("maxValue", decimal(a.maxValue()));
                 ca.put("isStatic", JSON.booleanNode(a.isStatic()));
                 ca.put("readOnly", JSON.booleanNode(a.readOnly()));
+                ca.put("externalId", texto(a.externalId()));
                 atributos.put(a.id(), new Elemento(a.id(), Tipo.ATRIBUTO, ca));
             }
             for (DiagramSnapshot.Metodo m : c.methods()) {
@@ -192,13 +194,15 @@ final class Foto {
                 cm.put("returnType", texto(m.returnType()));
                 ArrayNode params = JSON.arrayNode();
                 for (DiagramSnapshot.Parametro p : m.params()) {
-                    params.addObject().put("name", p.name()).put("type", p.type());
+                    params.addObject().put("name", p.name()).put("type", p.type())
+                            .put("direction", p.direction() == null ? "in" : p.direction());
                 }
                 cm.put("params", params);
                 cm.put("visibility", texto(m.visibility() == null ? null : m.visibility().name()));
                 cm.put("ordinal", IntNode.valueOf(m.ordinal()));
                 cm.put("isStatic", JSON.booleanNode(m.isStatic()));
                 cm.put("isAbstract", JSON.booleanNode(m.isAbstract()));
+                cm.put("externalId", texto(m.externalId()));
                 metodos.put(m.id(), new Elemento(m.id(), Tipo.METODO, cm));
             }
         }
@@ -216,6 +220,9 @@ final class Foto {
             cr.put("sourceParticipation", texto(r.sourceParticipation() == null ? null : r.sourceParticipation().name()));
             cr.put("targetParticipation", texto(r.targetParticipation() == null ? null : r.targetParticipation().name()));
             cr.put("degree", IntNode.valueOf(r.degree()));
+            cr.put("sourceNavigable", r.sourceNavigable() == null ? NullNode.getInstance() : JSON.booleanNode(r.sourceNavigable()));
+            cr.put("targetNavigable", r.targetNavigable() == null ? NullNode.getInstance() : JSON.booleanNode(r.targetNavigable()));
+            cr.put("externalId", texto(r.externalId()));
             relaciones.put(r.id(), new Elemento(r.id(), Tipo.RELACION, cr));
         }
         for (DiagramSnapshot.Layout l : s.layout()) {
@@ -307,7 +314,9 @@ final class Foto {
         if (campo.equals("params")) {
             ArrayNode params = JSON.arrayNode();
             for (JsonNode p : v) {
-                params.addObject().put("name", p.path("name").asText("")).put("type", p.path("type").asText("string"));
+                // Lo guardado antes de V15 no trae direccion: se lee como "in" (igual que el modelo vivo).
+                params.addObject().put("name", p.path("name").asText("")).put("type", p.path("type").asText("string"))
+                        .put("direction", p.hasNonNull("direction") ? p.get("direction").asText("in") : "in");
             }
             return params;
         }
