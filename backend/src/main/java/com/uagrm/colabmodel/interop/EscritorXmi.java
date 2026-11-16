@@ -67,6 +67,15 @@ public final class EscritorXmi {
             "string", "String", "int", "Integer", "integer", "Integer", "boolean", "Boolean");
 
     private final boolean ea;
+    /**
+     * Rebanada (f): el `xmi:id` que trajo el elemento (`externalId`, p. ej. el de EA). Con el mismo id EA reconoce el
+     * elemento al volver a importarlo en vez de crear otro. Solo entran los validos y sin colision; ver
+     * {@link #asignarIdentificadoresExternos}.
+     */
+    private final Map<UUID, String> externos = new HashMap<>();
+    /** Las asociaciones del modelo: el perfil estandar escribe cada extremo navegable DENTRO de una clase. */
+    private List<UmlRelationship> asociacionesDelModelo = List.of();
+    private static final java.util.regex.Pattern ID_XML = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_.\\-]*");
     /** Nombre de cada clase del diagrama, para decidir si el rol de un extremo solo repite ese nombre. */
     private final Map<UUID, String> nombresDeClase = new HashMap<>();
 
@@ -135,7 +144,21 @@ public final class EscritorXmi {
         // Se calculan ANTES de escribir: asi viajan en el propio archivo, en
         // el `xmi:Documentation` del principio, y no solo en la respuesta HTTP.
         clases.forEach(c -> nombresDeClase.put(c.getId(), c.getName()));
-        List<String> perdidas = perdidasDe(clases, atributos, generalizaciones, asociaciones);
+        List<String> perdidas = new ArrayList<>(perdidasDe(clases, atributos, generalizaciones, asociaciones));
+        perdidas.addAll(asignarIdentificadoresExternos(clases, atributos, metodos, relaciones));
+        if (!ea && !externos.isEmpty()) {
+            // Probado en EA 16.1 (tandas 1 a 3): con el perfil estandar EA asigna GUID propios y no conserva el xmi:id,
+            // ni con `c<uuid>` ni con `EAID_<guid>`; con el perfil EA si lo conserva (t1-v3, prueba-b, tanda 2b).
+            perdidas.add("Enterprise Architect asigna identificadores propios al importar el perfil estandar y no"
+                    + " conserva el xmi:id: para que EA reconozca los elementos al reimportar hay que exportar con el"
+                    + " perfil EA.");
+        }
+        if (!ea) {
+            for (UmlRelationship r : asociaciones) {
+                String p = perdidaDeNavegabilidad(r);
+                if (p != null) perdidas.add(p);
+            }
+        }
         Map<String, String> idTipo = ea ? tiposEa(clases, atributos, metodos) : tiposPrimitivos(clases, atributos, metodos);
         String paquete = "EAPK_" + guid(UUID.nameUUIDFromBytes(("paquete" + clases.stream().map(UmlClass::getId)
                 .map(UUID::toString).sorted().toList()).getBytes(StandardCharsets.UTF_8)));
@@ -167,6 +190,7 @@ public final class EscritorXmi {
         if (ea) x.abrir("packagedElement", "xmi:type", "uml:Package", "xmi:id", paquete, "name", "ColabModel",
                 "visibility", "public");
 
+        asociacionesDelModelo = asociaciones;
         for (UmlClass c : clases) {
             escribirClase(x, c, atrsPorClase.getOrDefault(c.getId(), List.of()),
                     metsPorClase.getOrDefault(c.getId(), List.of()), generalizaciones, realizaciones, idTipo);
@@ -315,7 +339,11 @@ public final class EscritorXmi {
                     "visibility", visibilidad(a.getVisibility()),
                     "type", ea ? null : idTipo.get(a.getDataType()),   // EA tipa con un hijo <type>, no con atributo
                     "isID", a.isPk() ? "true" : null,
-                    "isDerived", a.isDerived() ? "true" : null);
+                    "isDerived", a.isDerived() ? "true" : null,
+                    // Rebanada (c): UML 2.5.1 StructuralFeature.isReadOnly y Feature.isStatic. Solo si son true,
+                    // asi un modelo sin ellos exporta igual que antes.
+                    "isStatic", a.isStatic() ? "true" : null,
+                    "isReadOnly", a.isReadOnly() ? "true" : null);
             if (!ea) tipoOmg(x, a.getDataType());
             // Solo los multivaluados llevan multiplicidad: en los demas EA mostraba [0..1] en la caja.
             if (a.isMultivalued()) multiplicidad(x, ida, a.isRequired() || a.isPk() ? "1" : "0", "*");
@@ -342,6 +370,21 @@ public final class EscritorXmi {
             escribirOperacion(x, m, idTipo);
         }
 
+        // Estandar: un extremo navegable es del OTRO lado una `ownedAttribute` de la clase de partida con
+        // `association` (UML 2.5.1 §11.5.4). Es la forma en que EA lee la navegabilidad y el sentido del
+        // conector; `navigableOwnedEnd` EA lo ignora (tanda 3, primer intento).
+        if (!ea) {
+            for (UmlRelationship r : asociacionesDelModelo) {
+                String idr = id("r", r.getId());
+                if (Boolean.TRUE.equals(r.getTargetNavigable()) && r.getSourceClassId().equals(c.getId())) {
+                    extremo(x, "ownedAttribute", r, idr, false);
+                }
+                if (Boolean.TRUE.equals(r.getSourceNavigable()) && r.getTargetClassId().equals(c.getId())) {
+                    extremo(x, "ownedAttribute", r, idr, true);
+                }
+            }
+        }
+
         x.cerrar("packagedElement");
     }
 
@@ -361,7 +404,8 @@ public final class EscritorXmi {
         for (JsonNode p : parametros(m)) {
             String nombre = p.path("name").asText(null);
             if (nombre == null || nombre.isBlank()) continue;
-            parametro(x, ea ? idm + "_P" + (i++) : "mp" + m.getId() + "-" + (i++), nombre, "in", p.path("type").asText("string"), idTipo);
+            parametro(x, ea ? idm + "_P" + (i++) : "mp" + m.getId() + "-" + (i++), nombre, direccionDe(p),
+                    p.path("type").asText("string"), idTipo);
         }
         if (m.getReturnType() != null && !"void".equalsIgnoreCase(m.getReturnType())) {
             // El parametro de retorno se llama "return" (UML 2.5.1 lo permite): sin nombre, EA 16.1 lo muestra como un
@@ -369,6 +413,16 @@ public final class EscritorXmi {
             parametro(x, ea ? idm + "_RET" : "mr" + m.getId(), "return", "return", m.getReturnType(), idTipo);
         }
         x.cerrar("ownedOperation");
+    }
+
+    /**
+     * Rebanada (d): `in`, `out` o `inout` (minusculas, como lo pone el comando); ausente o desconocido = `in`.
+     * EA lee la direccion del `direction` de `ownedParameter` (sus exports traen `direction="in"` ahi y la
+     * Extension de EA no repite la direccion del parametro), asi que no se escribe nada mas en la Extension.
+     */
+    private static String direccionDe(JsonNode p) {
+        String d = p.path("direction").asText("in").toLowerCase(Locale.ROOT);
+        return d.equals("out") || d.equals("inout") ? d : "in";
     }
 
     private void parametro(Xml x, String id, String nombre, String direccion, String tipo,
@@ -386,8 +440,8 @@ public final class EscritorXmi {
      * que es como EA define y referencia los suyos. Antes se referenciaba
      * `EAnone_<nombre>` SIN definirlo y EA descartaba todos los tipos.
      */
-    private static Map<String, String> tiposEa(List<UmlClass> clases, List<UmlAttribute> atributos,
-                                               List<UmlMethod> metodos) {
+    private Map<String, String> tiposEa(List<UmlClass> clases, List<UmlAttribute> atributos,
+                                        List<UmlMethod> metodos) {
         Map<String, UUID> clasePorNombre = new HashMap<>();
         for (UmlClass c : clases) clasePorNombre.putIfAbsent(c.getName(), c.getId());
         Map<String, String> idTipo = new LinkedHashMap<>();
@@ -400,7 +454,8 @@ public final class EscritorXmi {
         for (String t : usados) {
             if (t == null || t.isBlank()) continue;
             UUID clase = clasePorNombre.get(t);
-            idTipo.putIfAbsent(t, clase != null ? "EAID_" + guid(clase) : "EAJava_" + t.trim().replace(' ', '_'));
+            // Una clase se referencia con SU xmi:id: el generado, o su externalId si lo trae (S1).
+            idTipo.putIfAbsent(t, clase != null ? id("c", clase) : "EAJava_" + t.trim().replace(' ', '_'));
         }
         return idTipo;
     }
@@ -439,30 +494,67 @@ public final class EscritorXmi {
      * se escribe aunque repita a los `ownedEnd`: en UML 2.5.1 no es derivado
      * y es ordenado, y EA/Papyrus lo usan para armar la relacion.
      */
+    /**
+     * Rebanada (e): `navigableOwnedEnd` es una lista de ids con los extremos que el modelo marca navegables
+     * (`true`); `false` y `null` (sin especificar) no se listan. Ninguno listado = el modelo no dice nada.
+     * El estandar no puede distinguir «sin especificar» de «ninguno navegable»: ver {@link #perdidaDeNavegabilidad}.
+     */
+    private static String navegables(UmlRelationship r, String origen, String destino) {
+        boolean s = Boolean.TRUE.equals(r.getSourceNavigable()), t = Boolean.TRUE.equals(r.getTargetNavigable());
+        if (s && t) return origen + " " + destino;
+        return s ? origen : t ? destino : null;
+    }
+
+    /** Lo que el perfil estandar no puede llevar de la navegabilidad de una relacion, o null si viaja entera. */
+    private static String perdidaDeNavegabilidad(UmlRelationship r) {
+        Boolean s = r.getSourceNavigable(), t = r.getTargetNavigable();
+        boolean sinDato = s == null && t == null;
+        boolean completo = s != null && t != null && (s || t);
+        if (sinDato || completo) return null;
+        String quien = r.getName() == null || r.getName().isBlank() ? "una " + r.getKind() : r.getName();
+        return "La relacion " + quien + ": UML estandar no distingue «ninguno navegable» ni un solo extremo sin"
+                + " especificar de «sin especificar»; al reimportar vuelve con los extremos no listados sin"
+                + " navegabilidad (el sentido y las multiplicidades no cambian).";
+    }
+
     private void escribirAsociacion(Xml x, UmlRelationship r) {
         String idr = id("r", r.getId());
         // EA nombra los extremos EAID_src.../EAID_dst..., y LectorXmi los
         // reconoce por eso: en ese perfil el sentido queda fijo dos veces.
-        String origen = ea ? "EAID_src" + guid(r.getId()).substring(3) : idr + "-o";
-        String destino = ea ? "EAID_dst" + guid(r.getId()).substring(3) : idr + "-d";
+        String origen = ea ? "EAID_src" + guid(r.getId()).substring(3) : idr + "-src";
+        String destino = ea ? "EAID_dst" + guid(r.getId()).substring(3) : idr + "-dst";
+        if (ea) {
+            x.abrir("packagedElement", "xmi:type", "uml:Association", "xmi:id", idr, "name", r.getName(),
+                    "visibility", "public", "memberEnd", origen + " " + destino,
+                    "navigableOwnedEnd", navegables(r, origen, destino));
+            extremo(x, "ownedEnd", r, idr, true);
+            extremo(x, "ownedEnd", r, idr, false);
+            x.cerrar("packagedElement");
+            return;
+        }
+        // Estandar. EA toma como PARTIDA el tipo del ULTIMO extremo (su propio export lista destino y luego origen,
+        // y al reimportar nuestro archivo con el origen primero invertia todas las asociaciones: tandas 1 a 3), asi que
+        // se escribe en ese orden. Los extremos navegables van dentro de su clase (ver escribirClase); aqui quedan
+        // solo los que el modelo no marca navegables.
         x.abrir("packagedElement", "xmi:type", "uml:Association", "xmi:id", idr, "name", r.getName(),
-                "visibility", ea ? "public" : null, "memberEnd", origen + " " + destino, "navigableOwnedEnd", destino);
-
-        x.abrir("ownedEnd", "xmi:type", "uml:Property", "xmi:id", origen,
-                "name", rolExportable(r.getSourceRole(), r.getSourceClassId()),
-                "type", id("c", r.getSourceClassId()), "association", idr);
-        multiplicidadDe(x, origen, r.getSourceMultiplicity());
-        x.cerrar("ownedEnd");
-
-        boolean parte = r.getKind() == RelationKind.COMPOSITION || r.getKind() == RelationKind.AGGREGATION;
-        x.abrir("ownedEnd", "xmi:type", "uml:Property", "xmi:id", destino,
-                "name", rolExportable(r.getTargetRole(), r.getTargetClassId()),
-                "type", id("c", r.getTargetClassId()), "association", idr,
-                "aggregation", !parte ? null : r.getKind() == RelationKind.COMPOSITION ? "composite" : "shared");
-        multiplicidadDe(x, destino, r.getTargetMultiplicity());
-        x.cerrar("ownedEnd");
-
+                "memberEnd", destino + " " + origen);
+        if (!Boolean.TRUE.equals(r.getTargetNavigable())) extremo(x, "ownedEnd", r, idr, false);
+        if (!Boolean.TRUE.equals(r.getSourceNavigable())) extremo(x, "ownedEnd", r, idr, true);
         x.cerrar("packagedElement");
+    }
+
+    /** Un extremo de la asociacion: `ownedEnd` de la asociacion o `ownedAttribute` de una clase. */
+    private void extremo(Xml x, String etiqueta, UmlRelationship r, String idr, boolean origen) {
+        String id = origen ? (ea ? "EAID_src" + guid(r.getId()).substring(3) : idr + "-src")
+                : (ea ? "EAID_dst" + guid(r.getId()).substring(3) : idr + "-dst");
+        UUID clase = origen ? r.getSourceClassId() : r.getTargetClassId();
+        boolean parte = !origen && (r.getKind() == RelationKind.COMPOSITION || r.getKind() == RelationKind.AGGREGATION);
+        x.abrir(etiqueta, "xmi:type", "uml:Property", "xmi:id", id,
+                "name", rolExportable(origen ? r.getSourceRole() : r.getTargetRole(), clase),
+                "type", id("c", clase), "association", idr,
+                "aggregation", !parte ? null : r.getKind() == RelationKind.COMPOSITION ? "composite" : "shared");
+        multiplicidadDe(x, id, origen ? r.getSourceMultiplicity() : r.getTargetMultiplicity());
+        x.cerrar(etiqueta);
     }
 
     private void multiplicidadDe(Xml x, String id, String mult) {
@@ -492,13 +584,13 @@ public final class EscritorXmi {
      * `text`...). Los que si estan van por `href` al URI oficial, no a un
      * `pathmap://` de Eclipse: ese URI lo resuelve cualquier herramienta.
      */
-    private static Map<String, String> tiposPrimitivos(List<UmlClass> clases, List<UmlAttribute> atributos,
-                                                      List<UmlMethod> metodos) {
+    private Map<String, String> tiposPrimitivos(List<UmlClass> clases, List<UmlAttribute> atributos,
+                                               List<UmlMethod> metodos) {
         Map<String, String> idTipo = new LinkedHashMap<>();
         // Un tipo que es una clase del modelo apunta al id de la clase; no es un primitivo (EA creaba un
         // `PrimitiveType` suelto con el nombre de la clase).
         Map<String, String> deClases = new HashMap<>();
-        for (UmlClass c : clases) deClases.putIfAbsent(c.getName(), "c" + c.getId());
+        for (UmlClass c : clases) deClases.putIfAbsent(c.getName(), id("c", c.getId()));
         for (UmlAttribute a : atributos) local(idTipo, deClases, a.getDataType());
         for (UmlMethod m : metodos) {
             if (m.getReturnType() != null && !"void".equalsIgnoreCase(m.getReturnType())) local(idTipo, deClases, m.getReturnType());
@@ -518,7 +610,55 @@ public final class EscritorXmi {
 
     /** "c" + uuid en el estandar; `EAID_` + el GUID con guiones bajos en EA, que es la forma que EA espera. */
     private String id(String prefijo, UUID uuid) {
+        String externo = externos.get(uuid);
+        if (externo != null) return externo;
+        return generado(prefijo, uuid);
+    }
+
+    private String generado(String prefijo, UUID uuid) {
         return ea ? "EAID_" + guid(uuid) : prefijo + uuid;
+    }
+
+    /**
+     * Rebanada (f), decision de forma: el `externalId` se usa TAL CUAL como `xmi:id` (en los dos perfiles), sin
+     * normalizarlo; asi un elemento que vino de EA vuelve con el mismo id y EA lo reconoce. Cae al id derivado del
+     * UUID, con una perdida declarada, cuando el valor no es un `xs:ID` valido (empieza con letra o `_`, sin
+     * espacios), cuando lo repite otro elemento o cuando coincide con el id generado de otro. No se toca el id
+     * del paquete ni del diagrama ni el de los extremos de asociacion (no tienen `externalId`).
+     */
+    private List<String> asignarIdentificadoresExternos(List<UmlClass> clases, List<UmlAttribute> atributos,
+                                                        List<UmlMethod> metodos, List<UmlRelationship> relaciones) {
+        List<String> perdidas = new ArrayList<>();
+        java.util.Set<String> generados = new java.util.HashSet<>();
+        java.util.Set<String> usados = new java.util.HashSet<>(List.of("modelo", "EAPK_MODELO"));
+        clases.forEach(c -> generados.add(generado("c", c.getId())));
+        atributos.forEach(a -> generados.add(generado("a", a.getId())));
+        metodos.forEach(m -> generados.add(generado("m", m.getId())));
+        relaciones.forEach(r -> generados.add(generado("r", r.getId())));
+        for (UmlClass c : clases) externo(perdidas, usados, generados, "c", c.getId(), c.getExternalId(), c.getName());
+        for (UmlAttribute a : atributos) externo(perdidas, usados, generados, "a", a.getId(), a.getExternalId(),
+                "el atributo " + a.getName());
+        for (UmlMethod m : metodos) externo(perdidas, usados, generados, "m", m.getId(), m.getExternalId(),
+                "el metodo " + m.getName());
+        for (UmlRelationship r : relaciones) externo(perdidas, usados, generados, "r", r.getId(), r.getExternalId(),
+                "la relacion " + (r.getName() == null ? r.getKind() : r.getName()));
+        return perdidas;
+    }
+
+    private void externo(List<String> perdidas, java.util.Set<String> usados, java.util.Set<String> generados,
+                         String prefijo, UUID uuid, String valor, String quien) {
+        if (valor == null || valor.isBlank()) return;
+        String propio = generado(prefijo, uuid);
+        if (!ID_XML.matcher(valor).matches()) {
+            perdidas.add(quien + ": el identificador externo «" + valor + "» no es un xmi:id valido; se exporto"
+                    + " con un identificador nuevo");
+        } else if (usados.contains(valor) || (generados.contains(valor) && !valor.equals(propio))) {
+            perdidas.add(quien + ": el identificador externo «" + valor + "» lo usa otro elemento; se exporto"
+                    + " con un identificador nuevo");
+        } else {
+            externos.put(uuid, valor);
+            usados.add(valor);
+        }
     }
 
     private static String guid(UUID uuid) {
@@ -627,7 +767,12 @@ public final class EscritorXmi {
                             "scope", a.getVisibility() == null ? "Private" : capital(a.getVisibility().name()));
                     // `type` es el nombre del tipo, como lo muestra EA (en un export real: type="date").
                     x.vacio("properties", "type", a.getDataType(), "derived", a.isDerived() ? "1" : "0",
-                            "collection", a.isMultivalued() ? "true" : "false", "changeability", "changeable");
+                            "collection", a.isMultivalued() ? "true" : "false",
+                            // HIPOTESIS (ningun export real de EA trae un atributo estatico ni de solo lectura; todos
+                            // traen static="0" changeability="changeable"): static="1" y changeability="frozen" son
+                            // los valores de EA para «estatico» y «solo lectura» (t_attribute.IsStatic, Changeable).
+                            "static", a.isStatic() ? "1" : "0",
+                            "changeability", a.isReadOnly() ? "frozen" : "changeable");
                     if (a.isMultivalued()) {
                         x.vacio("bounds", "lower", a.isRequired() || a.isPk() ? "1" : "0", "upper", "*");
                     }
@@ -779,11 +924,12 @@ public final class EscritorXmi {
         // que es lo que dice UML). EA, en cambio, marca el rombo en el extremo del todo dentro del conector:
         // probado en EA 16.1 real, con el rombo en el destino lo dibujaba del lado de la parte.
         extremoDeConector(x, "source", origen, localOrigen, asociativa, rolExportable(r.getSourceRole(), r.getSourceClassId()), r.getSourceMultiplicity(),
-                k == RelationKind.COMPOSITION ? "composite" : k == RelationKind.AGGREGATION ? "shared" : "none", false);
+                k == RelationKind.COMPOSITION ? "composite" : k == RelationKind.AGGREGATION ? "shared" : "none",
+                r.getSourceNavigable());
         extremoDeConector(x, "target", destino, localDestino, asociativa, rolExportable(r.getTargetRole(), r.getTargetClassId()), r.getTargetMultiplicity(),
-                "none", true);
+                "none", r.getTargetNavigable());
         x.vacio("model", "ea_localid", String.valueOf(localConector));
-        x.vacio("properties", "ea_type", tipoEa, "direction", "Source -> Destination");
+        x.vacio("properties", "ea_type", tipoEa, "direction", asociativa ? direccionEa(r) : "Source -> Destination");
         if (asociativa) {
             x.vacio("modifiers", "isRoot", "false", "isLeaf", "false");
             x.vacio("parameterSubstitutions");
@@ -799,8 +945,19 @@ public final class EscritorXmi {
         x.cerrar("connector");
     }
 
+    /**
+     * Rebanada (e): la direccion del conector en la Extension. Con `Source -> Destination` y `Unspecified` hay
+     * export real de EA 16.1 (tanda 1); `Destination -> Source` y `Bi-Directional` son HIPOTESIS (los valores que
+     * documenta EA), sin probar. Un extremo es navegable cuando `isNavigable="true"` y `Navigable=Navigable`.
+     */
+    private static String direccionEa(UmlRelationship r) {
+        boolean s = Boolean.TRUE.equals(r.getSourceNavigable()), t = Boolean.TRUE.equals(r.getTargetNavigable());
+        if (s && t) return "Bi-Directional";
+        return t ? "Source -> Destination" : s ? "Destination -> Source" : "Unspecified";
+    }
+
     private void extremoDeConector(Xml x, String lado, UmlClass c, int localId, boolean asociativa, String rol,
-                                   String multiplicidad, String agregacion, boolean navegable) {
+                                   String multiplicidad, String agregacion, Boolean navegabilidad) {
         x.abrir(lado, "xmi:idref", id("c", c.getId()));
         x.vacio("model", "ea_localid", String.valueOf(localId), "type",
                 metaclase(c, List.of()).substring("uml:".length()), "name", c.getName());
@@ -810,10 +967,12 @@ public final class EscritorXmi {
                 ? multiplicidad : null, "aggregation", agregacion, "containment", "Unspecified");
         if (asociativa) {
             x.vacio("constraints");
+            // `true` = Navigable, `false` = Non-Navigable, `null` (sin especificar) = Unspecified: las tres formas
+            // estan en exports reales de EA 16.1 (tanda 1). `isNavigable` es false tambien con Unspecified.
             x.vacio("modifiers", "isOrdered", "false", "changeable", "none", "isNavigable",
-                    navegable ? "true" : "false");
+                    Boolean.TRUE.equals(navegabilidad) ? "true" : "false");
             x.vacio("style", "value", "Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable="
-                    + (navegable ? "Navigable" : "Non-Navigable") + ";");
+                    + (navegabilidad == null ? "Unspecified" : navegabilidad ? "Navigable" : "Non-Navigable") + ";");
             x.vacio("documentation");
             x.vacio("xrefs");
             x.vacio("tags");
